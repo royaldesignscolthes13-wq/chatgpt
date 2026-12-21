@@ -16,7 +16,7 @@ function cell(tag, text, className) {
 async function loadDashboard() {
   const auth = await getOwnerSession();
   if (!auth) {
-    location.replace("/?error=unauthorized");
+    location.replace("./?error=unauthorized");
     return;
   }
   account.textContent = auth.user.email || "RD owner";
@@ -48,7 +48,7 @@ async function loadDashboard() {
 
 logoutButton.addEventListener("click", async () => {
   logoutButton.disabled = true;
-  try { await signOut(); } finally { clearSession(); location.replace("/"); }
+  try { await signOut(); } finally { clearSession(); location.replace("./"); }
 });
 
 loadDashboard().catch(() => { message.textContent = "Dashboard could not be loaded."; });
