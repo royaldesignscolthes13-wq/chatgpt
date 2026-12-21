@@ -9,7 +9,8 @@ export function readSession() {
 }
 
 function saveSession(session) {
-  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+  const expires_at = session.expires_at || Math.floor(Date.now() / 1000) + (session.expires_in || 3600);
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify({ ...session, expires_at }));
 }
 
 export function clearSession() {
