@@ -18,7 +18,7 @@ form.addEventListener("submit", async (event) => {
   const data = new FormData(form);
   try {
     await signIn(String(data.get("email") || "").trim(), String(data.get("password") || ""));
-    location.replace("/dashboard.html");
+    location.replace("./dashboard.html");
   } catch (error) {
     message.textContent = error instanceof Error ? error.message : "Sign-in failed.";
     button.disabled = false;
