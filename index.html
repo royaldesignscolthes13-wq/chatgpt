@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#11100e">
+  <title>RD CLOTH — Owner Sign In</title>
+  <link rel="stylesheet" href="/assets/styles.css">
+  <script type="module" src="/assets/login.js"></script>
+</head>
+<body class="auth-page">
+  <main class="auth-card">
+    <div class="brand-mark">RD</div>
+    <p class="eyebrow">RD CLOTH · OWNER ACCESS</p>
+    <h1>Welcome back.</h1>
+    <p class="intro">Sign in to the private RD CLOTH workspace.</p>
+    <form id="login-form">
+      <label for="email">Email</label>
+      <input id="email" name="email" type="email" autocomplete="username" required>
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required>
+      <button id="login-button" type="submit">Sign in</button>
+    </form>
+    <p id="login-message" class="message" role="status" aria-live="polite"></p>
+    <p class="fine-print">Owner access is controlled by Supabase Auth and database policies.</p>
+  </main>
+</body>
+</html>
