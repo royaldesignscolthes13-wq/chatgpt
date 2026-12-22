@@ -10,6 +10,9 @@ const DATA = {
   company_memory: ["id,category,title,content,source_refs,updated_at", "updated_at"],
   daily_reports: ["id,employee_id,report_date,report,status", "report_date"],
 };
+export function businessDataContract() {
+  return Object.fromEntries(Object.entries(DATA).map(([table, [columns, dateField]]) => [table, { columns: columns.split(","), dateField }]));
+}
 const SCOPES = {
   "rd-head": ["daily_reports", "products", "orders", "expenses", "inventory", "shipping_records", "marketing_campaigns", "company_memory"],
   "rd-marketing": ["marketing_campaigns", "products", "company_memory"],
