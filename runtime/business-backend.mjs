@@ -25,6 +25,12 @@ export function createBusinessBackend({ db, ai, model }) {
       if (!table || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Invalid report selection");
       return checked(await db.from(table).select("*").order(date, { ascending: false }).limit(limit));
     },
+    async studio(kind, limit = 50) {
+      const categories = { creative: ["creative_asset", "product_truth_draft", "approved_product"], video: ["video_project", "video_script"] }[kind];
+      if (!categories || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Invalid studio selection");
+      return checked(await db.from("company_memory").select("id,category,title,content,created_at")
+        .in("category", categories).order("created_at", { ascending: false }).limit(limit));
+    },
     async approvals(limit = 30) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Limit must be 1 to 100");
       return checked(await db.from("approval_requests").select("id,action_type,summary,status,created_at")
