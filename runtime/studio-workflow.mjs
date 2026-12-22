@@ -219,7 +219,9 @@ export async function produceVideo({ db, store, provider, authorizeUsage, projec
     await mkdir(workDirectory, { recursive: true });
     const folder = await mkdtemp(join(resolve(workDirectory), "rd-video-"));
     const manifest = {
-      clips: clips.map((clip) => ({ path: store.path(clip.asset), duration: clip.duration_seconds })),
+      clips: clips.map((clip) => ({ path: store.path(clip.asset), duration: clip.duration_seconds,
+        transition: project.content.scenes[clip.scene]?.transition || "cut" })),
+      transitionSeconds: editing.transitionSeconds ?? 0.25, captionMode: editing.captionMode || "burn",
       output: join(folder, "final.mp4"), width: aspectRatio === "9:16" ? 1080 : 1920,
       height: aspectRatio === "9:16" ? 1920 : 1080
     };
