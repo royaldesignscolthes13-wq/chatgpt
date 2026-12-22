@@ -11,10 +11,10 @@ function localParts(now, timeZone) {
   }).formatToParts(now).map(p => [p.type, p.value]));
   return { date: parts.year + "-" + parts.month + "-" + parts.day, time: parts.hour + ":" + parts.minute };
 }
-export function dueReports({ now = new Date(), timeZone = "Asia/Kolkata", time = "09:00", daily = true, weekly = true, monthly = true } = {}) {
+export function dueReports({ now = new Date(), timeZone = "Asia/Kolkata", time = "09:00", daily = true, weekly = true, monthly = true, ignoreTime = false } = {}) {
   if (!/^([01]\d|2[0-3]):[0-5]\d$/.test(time)) throw new Error("Use HH:mm for report time");
   const local = localParts(now, timeZone);
-  if (local.time < time) return [];
+  if (!ignoreTime && local.time < time) return [];
   const today = local.date;
   const day = new Date(today + "T12:00:00Z").getUTCDay();
   const jobs = [];
