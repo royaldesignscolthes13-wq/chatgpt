@@ -25,6 +25,7 @@ function fixture() {
     lt(key, value) { this.filters.push((row) => row[key] < value); return this; }
     order() { return this; }
     limit(value) { this.max = value; return this; }
+    range(start, end) { this.page = [start, end]; return this; }
     insert(value) { this.op = "insert"; this.value = value; return this; }
     update(value) { this.op = "update"; this.value = value; return this; }
     single() { this.one = true; return this; }
@@ -40,6 +41,7 @@ function fixture() {
           rows = table.filter((row) => this.filters.every((filter) => filter(row)));
           if (this.op === "update") rows.forEach((row) => Object.assign(row, this.value));
           if (this.max) rows = rows.slice(0, this.max);
+          if (this.page) rows = rows.slice(this.page[0], this.page[1] + 1);
         }
         resolve({ data: this.one ? rows[0] || null : rows, error: null });
       } catch (error) { reject(error); }
