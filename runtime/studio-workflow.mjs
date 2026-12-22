@@ -1,0 +1,208 @@
+import { createHash, randomUUID } from "node:crypto";
+import { mkdir, readFile, writeFile, mkdtemp } from "node:fs/promises";
+import { join, resolve } from "node:path";
+import { renderVideo } from "./render-video.mjs";
+
+const TYPES = { "image/png": "png", "image/jpeg": "jpg", "video/mp4": "mp4" };
+function checked(result) {
+  if (result.error) throw new Error(result.error.message || "Studio data request failed");
+  return result.data;
+}
+function requireText(value, label) {
+  if (typeof value !== "string" || !value.trim()) throw new Error(label + " is required");
+  return value.trim();
+}
+export function localAssetStore(directory) {
+  const root = resolve(directory);
+  return {
+    async put(bytes, mimeType) {
+      const data = Buffer.from(bytes);
+      if (!data.length || !TYPES[mimeType]) throw new Error("Unsupported or empty asset");
+      const sha256 = createHash("sha256").update(data).digest("hex");
+      const key = sha256 + "." + TYPES[mimeType];
+      await mkdir(root, { recursive: true });
+      try { await writeFile(join(root, key), data, { flag: "wx" }); }
+      catch (error) {
+        if (error.code !== "EEXIST") throw error;
+        const existing = await readFile(join(root, key));
+        if (!existing.equals(data)) throw new Error("Existing asset differs");
+      }
+      return { key, mime_type: mimeType, sha256, byte_length: data.length };
+    },
+    async read(asset) {
+      if (!asset || !/^[a-f0-9]{64}\.(png|jpg|mp4)$/.test(asset.key)) throw new Error("Invalid asset reference");
+      const data = await readFile(join(root, asset.key));
+      if (createHash("sha256").update(data).digest("hex") !== asset.sha256) throw new Error("Asset checksum mismatch");
+      return data;
+    },
+    path(asset) {
+      if (!asset || !/^[a-f0-9]{64}\.(png|jpg|mp4)$/.test(asset.key)) throw new Error("Invalid asset reference");
+      return join(root, asset.key);
+    }
+  };
+}
+async function record(db, category, title, content, refs = []) {
+  return checked(await db.from("company_memory").insert({ category, title, content, source_refs: refs }).select("id,content,created_at").single());
+}
+async function readRecord(db, id, category) {
+  const row = checked(await db.from("company_memory").select("id,category,title,content,source_refs,created_at").eq("id", id).eq("category", category).single());
+  if (!row) throw new Error("Record not found");
+  return row;
+}
+export async function saveProductTruthDraft({ db, productId, facts, sourceRefs, previousId }) {
+  const product = checked(await db.from("products").select("id,name,description,category,design_name,status").eq("id", productId).single());
+  if (!product || !Array.isArray(sourceRefs) || !sourceRefs.length) throw new Error("Product and source references are required");
+  let version = 1;
+  if (previousId) {
+    const previous = await readRecord(db, previousId, "product_truth_draft");
+    if (previous.content.product_id !== productId) throw new Error("Previous version belongs to another product");
+    version = previous.content.version + 1;
+  }
+  return record(db, "product_truth_draft", product.name + " truth draft", {
+    product_id: productId, version, previous_id: previousId || null, product_snapshot: product,
+    facts, state: "draft"
+  }, sourceRefs);
+}
+export function openAIImageProvider(client, model, toFile) {
+  return {
+    async generate({ prompt, references = [], options = {} }) {
+      let response;
+      if (references.length) {
+        if (!toFile) throw new Error("The image edit adapter needs the SDK toFile function");
+        const images = await Promise.all(references.map((ref) => toFile(ref.bytes, ref.name, { type: ref.mime_type })));
+        response = await client.images.edit({ model, image: images.length === 1 ? images[0] : images, prompt, ...options });
+      } else {
+        response = await client.images.generate({ model, prompt, ...options });
+      }
+      const encoded = response.data?.[0]?.b64_json;
+      if (!encoded) throw new Error("Image provider returned no image bytes");
+      return { bytes: Buffer.from(encoded, "base64"), mimeType: "image/png", usage: response.usage || null, provider: "openai", model };
+    }
+  };
+}
+export function geminiVideoProvider(client, model) {
+  return {
+    async generate({ prompt, references, aspectRatio = "9:16" }) {
+      if (!references?.length || references.length > 6) throw new Error("One to six approved reference images are required");
+      const input = references.map((ref) => ({ type: "image", data: Buffer.from(ref.bytes).toString("base64"), mime_type: ref.mime_type }));
+      input.push({ type: "text", text: prompt });
+      const response = await client.interactions.create({
+        model, input, response_format: { type: "video", aspect_ratio: aspectRatio },
+        generation_config: { video_config: { task: "image_to_video" } }
+      });
+      const encoded = response.output_video?.data;
+      if (!encoded) throw new Error("Video provider returned no video bytes");
+      return { bytes: Buffer.from(encoded, "base64"), mimeType: "video/mp4", provider: "gemini", model, interactionId: response.id || null, usage: response.usage || null };
+    }
+  };
+}
+async function permitUsage(authorizeUsage, request) {
+  if (typeof authorizeUsage !== "function" || await authorizeUsage(request) !== true)
+    throw new Error("Generation requires an available configured budget and explicit authorization");
+}
+async function usageRecord(db, projectId, kind, result) {
+  return record(db, "usage_record", kind + " usage", {
+    project_id: projectId, kind, provider: result.provider, model: result.model,
+    provider_reference: result.interactionId || null, usage: result.usage || null,
+    cost: null, cost_note: "Provider cost not supplied"
+  });
+}
+export async function createCreativeAsset({ db, store, provider, authorizeUsage, productId, prompt, references = [], previousId = null, options }) {
+  requireText(prompt, "Prompt");
+  const product = checked(await db.from("products").select("id,name").eq("id", productId).single());
+  if (!product) throw new Error("Product not found");
+  let version = 1;
+  if (previousId) {
+    const previous = await readRecord(db, previousId, "creative_asset");
+    if (previous.content.product_id !== productId) throw new Error("Previous asset belongs to another product");
+    version = previous.content.version + 1;
+  }
+  const inputs = await Promise.all(references.map(async (asset) => ({
+    bytes: await store.read(asset), mime_type: asset.mime_type, name: asset.key
+  })));
+  await permitUsage(authorizeUsage, { kind: "image", productId, model: "configured" });
+  const result = await provider.generate({ prompt, references: inputs, options });
+  const asset = await store.put(result.bytes, result.mimeType);
+  const row = await record(db, "creative_asset", product.name + " creative asset", {
+    product_id: productId, version, previous_id: previousId, asset, prompt, state: "review_required"
+  }, [{ table: "products", id: productId }]);
+  await usageRecord(db, row.id, "image", result);
+  return row;
+}
+export async function createVideoProject({ db, truthId, objective, audience, platform, scenes, previousId = null }) {
+  const truth = await readRecord(db, truthId, "approved_product");
+  if (!truth.content.product_id || !Array.isArray(truth.content.approved_assets) || !truth.content.approved_assets.length)
+    throw new Error("Approved product truth and reference assets are required");
+  if (!Array.isArray(scenes) || !scenes.length || scenes.length > 10) throw new Error("Provide one to ten scenes");
+  for (const scene of scenes) {
+    requireText(scene.visual_direction, "Scene direction");
+    if (!Number.isFinite(scene.duration_seconds) || scene.duration_seconds < 1 || scene.duration_seconds > 15) throw new Error("Scene duration must be 1 to 15 seconds");
+  }
+  let projectId = randomUUID(), version = 1;
+  if (previousId) {
+    const prior = await readRecord(db, previousId, "video_project");
+    projectId = prior.content.project_id;
+    version = prior.content.version + 1;
+  }
+  return record(db, "video_project", "Video project " + projectId, {
+    project_id: projectId, version, previous_id: previousId, truth_id: truthId,
+    product_id: truth.content.product_id, objective: requireText(objective, "Objective"),
+    audience: requireText(audience, "Audience"), platform: requireText(platform, "Platform"),
+    scenes, state: "storyboard"
+  }, [{ table: "company_memory", id: truthId }]);
+}
+export async function produceVideo({ db, store, provider, authorizeUsage, projectRecordId, reviewClip, reviewFinal, workDirectory, aspectRatio = "9:16" }) {
+  let project = await readRecord(db, projectRecordId, "video_project");
+  const truth = await readRecord(db, project.content.truth_id, "approved_product");
+  const refs = truth.content.approved_assets || [];
+  if (!refs.length || truth.content.product_id !== project.content.product_id) throw new Error("Product truth does not match");
+  const references = await Promise.all(refs.slice(0, 6).map(async (asset) => ({
+    bytes: await store.read(asset), mime_type: asset.mime_type
+  })));
+  async function snapshot(state, extra = {}) {
+    const old = project;
+    project = await record(db, "video_project", old.title || "Video project", {
+      ...old.content, ...extra, state, previous_id: old.id, version: old.content.version + 1
+    }, [{ table: "company_memory", id: old.id }]);
+  }
+  const clips = [];
+  try {
+    for (let i = 0; i < project.content.scenes.length; i++) {
+      const scene = project.content.scenes[i];
+      await permitUsage(authorizeUsage, { kind: "video", projectId: project.content.project_id, scene: i });
+      await snapshot("video_generation", { current_scene: i, clips });
+      const prompt = "Product reference: " + JSON.stringify(truth.content.facts || {}) +
+        ". Scene direction: " + scene.visual_direction + ". Preserve the referenced garment, artwork and colours. Do not invent branding.";
+      const result = await provider.generate({ prompt, references, aspectRatio });
+      const asset = await store.put(result.bytes, result.mimeType);
+      await usageRecord(db, project.content.project_id, "video", result);
+      let review = { approved: false, notes: ["Visual review is required"] };
+      if (typeof reviewClip === "function") review = await reviewClip({ asset, scene, truth: truth.content, store });
+      clips.push({ scene: i, asset, review, duration_seconds: scene.duration_seconds });
+      await snapshot(review.approved ? "generation_quality_check" : "generation_quality_check_pending", { clips });
+      if (!review.approved) return project;
+    }
+    if (!workDirectory) { await snapshot("editor_handoff", { clips }); return project; }
+    await mkdir(workDirectory, { recursive: true });
+    const folder = await mkdtemp(join(resolve(workDirectory), "rd-video-"));
+    const manifest = {
+      clips: clips.map((clip) => ({ path: store.path(clip.asset), duration: clip.duration_seconds })),
+      output: join(folder, "final.mp4"), width: aspectRatio === "9:16" ? 1080 : 1920,
+      height: aspectRatio === "9:16" ? 1920 : 1080
+    };
+    const manifestPath = join(folder, "render.json");
+    await writeFile(manifestPath, JSON.stringify(manifest, null, 2), { flag: "wx" });
+    await snapshot("cinematic_editing", { clips });
+    const render = await renderVideo(manifestPath);
+    const finalAsset = await store.put(await readFile(render.output), "video/mp4");
+    const review = typeof reviewFinal === "function"
+      ? await reviewFinal({ asset: finalAsset, render, truth: truth.content, store })
+      : { approved: false, notes: ["Final review is required"] };
+    await snapshot(review.approved && render.durationWithinTolerance ? "founder_review" : "final_quality_check_pending",
+      { clips, final_asset: finalAsset, render_report: render, final_review: review });
+    return project;
+  } catch (error) {
+    await snapshot("failed", { clips, error: String(error.message || error), retry_note: "Review provider status before retrying a paid request." });
+    throw error;
+  }
+}
