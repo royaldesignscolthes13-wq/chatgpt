@@ -90,6 +90,11 @@ function outputText(response) {
     .filter((item) => item.type === "output_text").map((item) => item.text || "").join("\n");
 }
 async function ask(ai, model, instructions, input, schema, name) {
+  if (typeof ai?.generate === "function") {
+    const result = await ai.generate({ instructions, input, schema, name });
+    if (!result.text?.trim()) throw new Error("The model returned no text");
+    return schema ? JSON.parse(result.text) : result.text;
+  }
   if (!ai || !model) throw new Error("An OpenAI client and model are required");
   const response = await ai.responses.create({
     model, instructions, input, max_output_tokens: 1800, store: false,
