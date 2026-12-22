@@ -26,3 +26,11 @@ The client module must export an initialized Supabase db. Apply inserts only. Ex
 Supported types are products, orders, expenses, inventory, shipping_records and marketing_campaigns. The field list is in runtime/business-import.mjs. Do not mark expenses verified without checking the source. Import does not send external requests except through the explicitly supplied database client on apply.
 
 Period summaries read paginated order and expense records for the requested date range. Recorded order amounts include all statuses and are not verified receipts. Unverified expenses are excluded. Currency totals are kept separate. Profit requires complete costs, refunds, fees and payment reconciliation and is not inferred from these totals.
+
+## Product and design rankings
+
+Shopify conversion stores the external product ID and source in product metadata. Include order `lineItems { edges { node { product { id } currentQuantity } } pageInfo { hasNextPage } }` in the export. Include all line items for each order. An order with missing pagination information or more pages is excluded from rankings.
+
+Rankings use current recorded units in paid, non-cancelled orders with complete line items. Unmatched or ambiguous product IDs are excluded and counted. Design rankings require a recorded design_name. This is a unit ranking and does not measure profit or advertising attribution. Recent conversation summaries use the preceding 30 days in UTC. Period reports use the requested period.
+
+The importer skips existing IDs. Previously imported products and orders will need a separately reviewed update to add missing metadata and line items. No automatic update is performed.
