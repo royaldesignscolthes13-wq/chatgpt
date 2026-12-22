@@ -70,9 +70,9 @@ export function openAIImageProvider(client, model, toFile) {
       if (references.length) {
         if (!toFile) throw new Error("The image edit adapter needs the SDK toFile function");
         const images = await Promise.all(references.map((ref) => toFile(ref.bytes, ref.name, { type: ref.mime_type })));
-        response = await client.images.edit({ model, image: images.length === 1 ? images[0] : images, prompt, ...options });
+        response = await client.images.edit({ model, image: images.length === 1 ? images[0] : images, prompt, ...options, output_format: "png" });
       } else {
-        response = await client.images.generate({ model, prompt, ...options });
+        response = await client.images.generate({ model, prompt, ...options, output_format: "png" });
       }
       const encoded = response.data?.[0]?.b64_json;
       if (!encoded) throw new Error("Image provider returned no image bytes");
@@ -151,7 +151,7 @@ export async function createVideoProject({ db, truthId, objective, audience, pla
     scenes, state: "storyboard"
   }, [{ table: "company_memory", id: truthId }]);
 }
-export async function produceVideo({ db, store, provider, authorizeUsage, projectRecordId, reviewClip, reviewFinal, workDirectory, aspectRatio = "9:16" }) {
+export async function produceVideo({ db, store, provider, authorizeUsage, projectRecordId, reviewClip, reviewFinal, workDirectory, aspectRatio = "9:16", retryUncertain = false }) {
   let project = await readRecord(db, projectRecordId, "video_project");
   const truth = await readRecord(db, project.content.truth_id, "approved_product");
   const refs = truth.content.approved_assets || [];
@@ -165,10 +165,20 @@ export async function produceVideo({ db, store, provider, authorizeUsage, projec
       ...old.content, ...extra, state, previous_id: old.id, version: old.content.version + 1
     }, [{ table: "company_memory", id: old.id }]);
   }
-  const clips = [];
+  const clips = [...(project.content.clips || [])];
+  if (["video_generation", "failed"].includes(project.content.state) && !retryUncertain)
+    throw new Error("Check the previous provider request before explicitly retrying");
   try {
     for (let i = 0; i < project.content.scenes.length; i++) {
       const scene = project.content.scenes[i];
+      const existing = clips.find((clip) => clip.scene === i);
+      if (existing) {
+        if (!existing.review?.approved && typeof reviewClip === "function")
+          existing.review = await reviewClip({ asset: existing.asset, scene, truth: truth.content, store });
+        if (!existing.review?.approved) { await snapshot("generation_quality_check_pending", { clips }); return project; }
+        await snapshot("generation_quality_check", { clips });
+        continue;
+      }
       await permitUsage(authorizeUsage, { kind: "video", projectId: project.content.project_id, scene: i });
       await snapshot("video_generation", { current_scene: i, clips });
       const prompt = "Product reference: " + JSON.stringify(truth.content.facts || {}) +
