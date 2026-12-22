@@ -39,7 +39,7 @@ test("delivery includes stored script and reads the actual output bytes", async 
     const store = localAssetStore(dir);
     const asset = await store.put(Buffer.from("fixture bytes"), "video/mp4");
     rows.push({ id: "project", category: "video_project", content: { project_id: "v", version: 1,
-      state: "ready_for_upload", final_asset: asset, final_review: { review_id: "review" }, script_id: "script" } });
+      state: "ready_for_upload", truth_id: "truth", product_id: "p", final_asset: asset, final_review: { review_id: "review" }, script_id: "script" } });
     const delivery = await videoDeliveryPackage({ db, store, projectRecordId: "project" });
     assert.equal(delivery.caption, "A new tee");
     assert.deepEqual(delivery.hashtags, ["#RDCloth"]);
