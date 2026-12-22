@@ -50,3 +50,12 @@ button:disabled { opacity: .62; cursor: wait; }
   .account-actions { align-items: flex-end; flex-direction: column; gap: 9px; }
   .dashboard { margin-top: 48px; }
 }
+.business-workspace { margin-top: 30px; padding: 22px; border: 1px solid var(--line); border-radius: 12px; }
+.business-workspace h2 { margin: 0 0 14px; font-family: Georgia, serif; font-weight: 500; }
+.business-nav { display: flex; flex-wrap: wrap; gap: 8px; }
+.business-nav button { padding: 9px 14px; border: 1px solid var(--line); border-radius: 6px; color: var(--cream); background: transparent; cursor: pointer; }
+.business-nav button[aria-pressed="true"] { border-color: var(--gold); color: var(--gold); }
+#business-panel { margin-top: 16px; color: var(--muted); }
+.business-record { padding: 14px; margin-top: 10px; border: 1px solid var(--line); border-radius: 8px; }
+.business-record h3 { margin: 0; color: var(--cream); }
+.business-record pre { white-space: pre-wrap; overflow-wrap: anywhere; }
