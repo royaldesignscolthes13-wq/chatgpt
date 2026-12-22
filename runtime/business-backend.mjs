@@ -25,6 +25,11 @@ export function createBusinessBackend({ db, ai, model }) {
       if (!table || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Invalid report selection");
       return checked(await db.from(table).select("*").order(date, { ascending: false }).limit(limit));
     },
+    async approvals(limit = 30) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Limit must be 1 to 100");
+      return checked(await db.from("approval_requests").select("id,action_type,summary,status,created_at")
+        .order("created_at", { ascending: false }).limit(limit));
+    },
     departmentTemplates: listDepartmentWork,
     async request({ message, employeeSlug, conversationId, allowModelUsage = false }) {
       if (!allowModelUsage || !ai) throw new Error("Model usage must be explicitly enabled");
