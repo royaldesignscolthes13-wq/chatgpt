@@ -30,3 +30,13 @@ node runtime/studio-pipeline.mjs apply request.json --clients <module> --assets 
 ```
 
 Local tests use fixture records and bytes. They cover review, revision, resumption and delivery with a simulated renderer. Real provider output, FFmpeg rendering and hosted operation remain unverified. Local files are not a hosted storage service.
+
+## Preview and rendering
+
+The approvals view can preview images and videos from a supplied assetStore. Pass a localAssetStore instance as assetStore when composing runtime clients. The business host must make the studio asset store available to its workspace. Without it the preview shows an unavailable message.
+
+The editor supports cut and fade through black. A fade does not change the timeline duration. Studio renders burn captions into the image by default. Set editing.captionMode to soft for a selectable subtitle track. The burn mode requires FFmpeg with the subtitles filter and suitable fonts. Optional editing.transitionSeconds controls fade duration.
+
+The local render smoke test creates fixture media and exercises audio, fades and burned captions. It skips when ffmpeg or ffprobe is unavailable. Set FFMPEG_PATH and FFPROBE_PATH to executable paths when they are not on PATH. See https://ffmpeg.org/download.html for distribution options.
+
+A host integration is still required to call recordStudioDecision with the authenticated owner's identity. The preview and review snapshot are available in the workspace. No live owner-decision handler is configured by these changes.
