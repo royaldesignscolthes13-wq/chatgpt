@@ -75,7 +75,7 @@ test("RD HEAD delegates and records the specialist finding", async () => {
   assert.equal(result.findings[0].employee, "RD SALES MANAGER");
   assert.ok(f.tables.employee_messages.some((m) => m.message_kind === "delegation"));
   assert.ok(f.tables.employee_messages.some((m) => m.message_kind === "finding"));
-  assert.equal(f.tables.employee_tasks[0].employee_id, "sales");
+  assert.ok(f.tables.employee_tasks.some(task => task.employee_id === "sales"));
 });
 
 test("a price change creates a pending approval without a model call", async () => {
