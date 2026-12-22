@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { routeEmployee, chooseDelegates, needsAssetService } from "./company-workforce.mjs";
+import { routeEmployee, chooseDelegates, needsAssetService, approvalType } from "./company-workforce.mjs";
 const profiles = [
   { slug: "rd-head", name: "RD HEAD" },
   { slug: "rd-marketing", name: "RD MARKETING MANAGER", previous_profile: { name: "RD Marketing" } },
@@ -24,4 +24,11 @@ test("delegation excludes the head, duplicates and unknown employees", () => {
 test("video files require a service while storyboards remain text work", () => {
   assert.equal(needsAssetService("rd-ai-video-generation", "Generate a video"), true);
   assert.equal(needsAssetService("rd-ai-video-generation", "Prepare a video storyboard"), false);
+});
+
+test("business commitments require an owner decision", () => {
+  assert.equal(approvalType("Publish the new Reel"), "publish_content");
+  assert.equal(approvalType("Change the product price"), "change_price");
+  assert.equal(approvalType("Analyze refund trends"), null);
+  assert.equal(approvalType("Do not change the price"), null);
 });
