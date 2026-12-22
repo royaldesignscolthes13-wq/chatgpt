@@ -8,6 +8,7 @@
   <link rel="stylesheet" href="./assets/styles.css">
   <script type="module" src="./assets/dashboard.js"></script>
   <script type="module" src="./assets/business-views.js"></script>
+  <script type="module" src="./assets/business-chat.js"></script>
 </head>
 <body class="dashboard-page">
   <header class="topbar">
@@ -19,6 +20,15 @@
     <h1>Employee directory</h1>
     <p class="intro">Permanent employee profiles connected to the shared Supabase source of truth.</p>
     <p id="dashboard-message" class="message" role="status" aria-live="polite">Checking your owner session…</p>
+    <section id="business-chat" class="business-workspace" aria-label="Employee conversation">
+      <h2>Talk to RD HEAD or an employee</h2>
+      <form>
+        <label>Employee <select aria-label="Employee"></select></label>
+        <label>Instruction <textarea rows="3" required placeholder="Ask for a report"></textarea></label>
+        <button type="submit" class="quiet-button" disabled>Send</button>
+      </form>
+      <div aria-live="polite"></div>
+    </section>
     <section id="business-workspace" class="business-workspace" aria-label="Business workspace">
       <h2>Business workspace</h2>
       <nav class="business-nav" aria-label="Business views">
