@@ -31,6 +31,11 @@ function render() {
       if (row.report) card.append(element("pre", JSON.stringify(row.report, null, 2)));
       if (row.category) card.append(element("p", row.category));
       if (row.content) card.append(element("pre", JSON.stringify(row.content, null, 2)));
+      if (row.studio_review) {
+        card.append(element("p", "Studio review: " + row.studio_review.review_kind));
+        card.append(element("pre", JSON.stringify(row.studio_review.snapshot, null, 2)));
+        card.append(element("p", "Review reference: " + row.studio_review.snapshot_hash));
+      }
       panel.append(card);
     }
   }
