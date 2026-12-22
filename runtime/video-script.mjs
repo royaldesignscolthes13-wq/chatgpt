@@ -1,3 +1,4 @@
+import { currentApprovedTruth } from "./studio-review.mjs";
 // Business script and storyboard preparation. No provider call occurs without an explicit caller authorization.
 const schema = {
   type: "object", additionalProperties: false,
@@ -19,7 +20,7 @@ function checked(result) {
 }
 export async function prepareVideoScript({ db, provider, authorizeUsage, truthId, objective, audience, platform, voiceLanguage = "Hindi", screenLanguage = "English" }) {
   if (![objective, audience, platform].every(x => typeof x === "string" && x.trim())) throw new Error("Objective, audience and platform are required");
-  const truth = checked(await db.from("company_memory").select("id,content,source_refs").eq("id", truthId).eq("category", "approved_product").single());
+  const truth = await currentApprovedTruth(db, truthId);
   if (!truth?.content?.product_id || !truth.content.approved_assets?.length) throw new Error("Approved product truth and assets are required");
   if (typeof authorizeUsage !== "function" || await authorizeUsage({ kind: "text", truthId }) !== true) throw new Error("Text generation requires authorization");
   const result = await provider.generate({
