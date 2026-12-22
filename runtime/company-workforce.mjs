@@ -138,6 +138,20 @@ async function historyFor(db, conversationId, employee) {
     .order("created_at", { ascending: false }).limit(30)) || [];
   return rows.reverse().filter((row) => row.sender_employee_id === employee.id || row.receiver_employee_id === employee.id);
 }
+export function approvalType(task) {
+  const text = normalize(task);
+  if (/^(do not|dont|never) /.test(text)) return null;
+  const rules = [
+    ["ad_spend", /\b(spend|pay|launch)\b.{0,45}\b(ad|ads|advertising|campaign budget)\b/],
+    ["publish_content", /\b(publish|post|upload)\b.{0,45}\b(content|reel|video|post|short|advertisement)\b/],
+    ["change_price", /\b(change|update|set|raise|lower)\b.{0,35}\b(price|prices|pricing)\b/],
+    ["refund", /\b(issue|process|send|approve)\b.{0,30}\b(refund|refunds)\b/],
+    ["payment", /\b(make|send|authorize|execute)\b.{0,30}\b(payment|payments)\b/],
+    ["supplier_action", /\b(sign|submit|confirm)\b.{0,40}\b(supplier|purchase order|agreement)\b/],
+    ["delete_record", /\b(delete|remove)\b.{0,40}\b(record|records|order|orders|product|products)\b/]
+  ];
+  return rules.find(([, pattern]) => pattern.test(text))?.[0] || null;
+}
 export function needsAssetService(slug, task) {
   if (!["rd-creative", "rd-video-editor", "rd-ai-video-generation"].includes(slug)) return false;
   const text = normalize(task);
@@ -149,6 +163,16 @@ export function needsAssetService(slug, task) {
 async function perform({ db, ai, model, employee, head, task, conversationId, period, history = [] }) {
   const work = await taskFor(db, employee, head, task, conversationId);
   try {
+    const action = approvalType(task);
+    if (action) {
+      const request = checked(await db.from("approval_requests").insert({
+        action_type: action, requested_by_employee_id: employee.id,
+        summary: task.slice(0, 240), details: { task, conversation_id: conversationId }, status: "pending"
+      }).select("id").single());
+      const answer = "Owner approval is required. Request " + request.id + " was recorded. No external action was taken.";
+      await finishTask(db, work.id, "needs_approval", answer);
+      return { answer, refs: [{ table: "approval_requests", id: request.id }], taskId: work.id, status: "needs_approval" };
+    }
     const context = await contextFor(db, employee.slug, period);
     const answer = await ask(ai, model, instructionsFor(employee), JSON.stringify({ request: task, period, history, context: context.data, limitations: context.limitations }));
     const awaitingAsset = needsAssetService(employee.slug, task);
@@ -171,8 +195,8 @@ export async function runCompanyRequest({ db, ai, model, message, employeeSlug, 
   const history = await historyFor(db, conversationId, employee);
   await logMessage(db, { conversation_id: conversationId, receiver_employee_id: employee.id, message, message_kind: "owner", status: "read" });
   let result;
-  if (employee.slug !== "rd-head") {
-    result = await perform({ db, ai, model, employee, head, task: message, conversationId, history });
+  if (employee.slug !== "rd-head" || approvalType(message)) {
+    result = await perform({ db, ai, model, employee, head: employee.slug === "rd-head" ? null : head, task: message, conversationId, history });
   } else {
     const context = await contextFor(db, "rd-head");
     const plan = await ask(ai, model, instructionsFor(head) + " Decide which specialists can help. Propose at most four focused tasks using only the supplied slugs.",
