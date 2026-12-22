@@ -10,15 +10,17 @@ const DATA = {
   marketing_campaigns: ["id,name,platform,status,spend_amount,currency,metrics,starts_at,ends_at,updated_at", "updated_at"],
   company_memory: ["id,category,title,content,source_refs,updated_at", "updated_at"],
   daily_reports: ["id,employee_id,report_date,report,status", "report_date"],
+  employee_tasks: ["id,employee_id,title,status,priority,due_at,updated_at", "updated_at"],
+  approval_requests: ["id,action_type,summary,status,created_at", "created_at"],
 };
 export function businessDataContract() {
   return Object.fromEntries(Object.entries(DATA).map(([table, [columns, dateField]]) => [table, { columns: columns.split(","), dateField }]));
 }
 const SCOPES = {
-  "rd-head": ["daily_reports", "products", "orders", "expenses", "inventory", "shipping_records", "marketing_campaigns", "company_memory"],
+  "rd-head": ["daily_reports", "employee_tasks", "approval_requests", "products", "orders", "expenses", "inventory", "shipping_records", "marketing_campaigns", "company_memory"],
   "rd-marketing": ["marketing_campaigns", "products", "company_memory"],
   "rd-creative": ["products", "marketing_campaigns", "company_memory"],
-  "rd-operations": ["shipping_records", "inventory", "daily_reports", "company_memory"],
+  "rd-operations": ["employee_tasks", "approval_requests", "shipping_records", "inventory", "daily_reports", "company_memory"],
   "rd-sales": ["orders", "products", "inventory", "company_memory"],
   "rd-finance": ["orders", "expenses", "marketing_campaigns", "company_memory"],
   "rd-inventory": ["inventory", "products", "company_memory"],
@@ -235,27 +237,35 @@ export async function runCompanyRequest({ db, ai, model, message, employeeSlug, 
   if (employee.slug !== "rd-head" || approvalType(message)) {
     result = await perform({ db, ai, model, employee, head: employee.slug === "rd-head" ? null : head, task: message, conversationId, history });
   } else {
-    const context = await contextFor(db, "rd-head");
-    const plan = await ask(ai, model, instructionsFor(head) + " Decide which specialists can help. Propose at most four focused tasks using only the supplied slugs.",
-      JSON.stringify({ request: message, history, employees: profiles.filter((p) => p.slug !== "rd-head").map((p) => ({ slug: p.slug, mission: p.mission })) }), PLAN_SCHEMA, "rd_plan");
-    const delegates = chooseDelegates(plan.delegates, profiles);
-    const findings = [];
-    for (const item of delegates) {
-      const specialist = profiles.find((p) => p.slug === item.employee_slug);
-      await logMessage(db, { conversation_id: conversationId, sender_employee_id: head.id, receiver_employee_id: specialist.id, message: item.task, message_kind: "delegation" });
-      try {
-        const finding = await perform({ db, ai, model, employee: specialist, head, task: item.task, conversationId });
-        await logMessage(db, { conversation_id: conversationId, sender_employee_id: specialist.id, receiver_employee_id: head.id, related_task_id: finding.taskId, message: finding.answer, source_refs: finding.refs, message_kind: "finding" });
-        findings.push({ employee: specialist.name, ...finding });
+    const work = await taskFor(db, head, null, message, conversationId);
+    try {
+      const context = await contextFor(db, "rd-head");
+      const plan = await ask(ai, model, instructionsFor(head) + " Decide which specialists can help. Propose at most four focused tasks using only the supplied slugs.",
+        JSON.stringify({ request: message, history, employees: profiles.filter((p) => p.slug !== "rd-head").map((p) => ({ slug: p.slug, mission: p.mission })) }), PLAN_SCHEMA, "rd_plan");
+      const delegates = chooseDelegates(plan.delegates, profiles);
+      const findings = [];
+      for (const item of delegates) {
+        const specialist = profiles.find((p) => p.slug === item.employee_slug);
+        await logMessage(db, { conversation_id: conversationId, sender_employee_id: head.id, receiver_employee_id: specialist.id, related_task_id: work.id, message: item.task, message_kind: "delegation" });
+        try {
+          const finding = await perform({ db, ai, model, employee: specialist, head, task: item.task, conversationId });
+          await logMessage(db, { conversation_id: conversationId, sender_employee_id: specialist.id, receiver_employee_id: head.id, related_task_id: finding.taskId, message: finding.answer, source_refs: finding.refs, message_kind: "finding" });
+          findings.push({ employee: specialist.name, ...finding });
       } catch (error) {
         findings.push({ employee: specialist.name, status: "failed", error: String(error.message || error).slice(0, 300) });
       }
     }
     const answer = await ask(ai, model, instructionsFor(head) + " Synthesize the findings, resolve disagreements using evidence, and disclose gaps.",
       JSON.stringify({ request: message, history, context: context.data, limitations: context.limitations, findings }));
-    result = { answer, refs: context.refs, findings };
+    const status = findings.some(finding => finding.status === "failed" || finding.status === "needs_approval" || finding.status === "waiting_for_data") ? "waiting_for_data" : "completed";
+    await finishTask(db, work.id, status, answer);
+    result = { answer, refs: context.refs, findings, taskId: work.id, status };
+    } catch (error) {
+      await finishTask(db, work.id, "failed", String(error.message || error).slice(0, 1000));
+      throw error;
+    }
   }
-  await logMessage(db, { conversation_id: conversationId, sender_employee_id: employee.id, message: result.answer, source_refs: result.refs, message_kind: "reply" });
+  await logMessage(db, { conversation_id: conversationId, sender_employee_id: employee.id, related_task_id: result.taskId, message: result.answer, source_refs: result.refs, message_kind: "reply" });
   return { conversationId, employee: employee.name, ...result };
 }
 // Explicitly invoked reporting. Scheduling and model spend must be configured by the operator.
