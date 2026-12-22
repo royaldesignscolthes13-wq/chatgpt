@@ -40,16 +40,41 @@ function checked(result) {
   if (result.error) throw new Error(result.error.message || "Business data request failed");
   return result.data;
 }
+const HINDI_NAMES = {
+  "rd-head": ["आरडी हेड", "आर डी हेड"],
+  "rd-marketing": ["आरडी मार्केटिंग"],
+  "rd-creative": ["आरडी क्रिएटिव", "आरडी डिजाइनर"],
+  "rd-operations": ["आरडी ऑपरेशंस"],
+  "rd-sales": ["आरडी सेल्स"],
+  "rd-finance": ["आरडी फाइनेंस"],
+  "rd-inventory": ["आरडी इन्वेंटरी"],
+  "rd-shipping": ["आरडी शिपिंग"],
+  "rd-pricing": ["आरडी प्राइसिंग"],
+  "rd-packaging": ["आरडी पैकेजिंग"],
+  "rd-customer-care": ["आरडी कस्टमर केयर"],
+  "rd-analytics": ["आरडी एनालिटिक्स"],
+  "rd-growth": ["आरडी ग्रोथ"],
+  "rd-video-editor": ["आरडी वीडियो एडिटर"],
+  "rd-fashion-product-researcher": ["आरडी फैशन रिसर्चर"],
+  "rd-social-media-manager": ["आरडी सोशल मीडिया"],
+  "rd-seo-website-growth": ["आरडी एसईओ"],
+  "rd-influencer-affiliate": ["आरडी इन्फ्लुएंसर"],
+  "rd-supplier-sourcing": ["आरडी सप्लायर"],
+  "rd-quality-control": ["आरडी क्वालिटी कंट्रोल"],
+  "rd-technology-qa": ["आरडी टेक्नोलॉजी"],
+  "rd-ai-video-generation": ["आरडी एआई वीडियो"]
+};
+const normalizeName = value => String(value).normalize("NFKC").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]+/gu, " ").trim();
 export function routeEmployee(message, profiles, requestedSlug) {
   if (requestedSlug) {
     const match = profiles.find((p) => p.slug === requestedSlug);
     if (!match) throw new Error("Unknown employee");
     return match;
   }
-  const text = normalize(message);
+  const text = normalizeName(message);
   const candidates = profiles.flatMap((profile) =>
-    [profile.name, profile.slug, profile.previous_profile?.name].filter(Boolean)
-      .map((name) => ({ profile, name: normalize(name) })).filter((item) => item.name)
+    [profile.name, profile.slug, profile.previous_profile?.name, ...(HINDI_NAMES[profile.slug] || [])].filter(Boolean)
+      .map((name) => ({ profile, name: normalizeName(name) })).filter((item) => item.name)
   ).sort((a, b) => b.name.length - a.name.length);
   const addressed = candidates.find((item) => text === item.name || text.startsWith(item.name + " "));
   const mentioned = candidates.find((item) => (" " + text + " ").includes(" " + item.name + " "));
