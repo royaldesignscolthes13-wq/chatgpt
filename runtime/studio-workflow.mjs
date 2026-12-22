@@ -258,10 +258,24 @@ export async function videoDeliveryPackage({ db, store, projectRecordId }) {
   const project = await readRecord(db, projectRecordId, "video_project");
   if (project.content.state !== "ready_for_upload" || !project.content.final_asset || !project.content.final_review?.review_id)
     throw new Error("A rendered project awaiting founder review is required");
+  const truth = await currentApprovedTruth(db, project.content.truth_id);
+  if (truth.content.product_id !== project.content.product_id) throw new Error("Delivery product does not match");
   const asset = project.content.final_asset;
   await store.read(asset);
   const script = project.content.script_id ? (await readRecord(db, project.content.script_id, "video_script")).content.script : null;
   return { project_id: project.content.project_id, version: project.content.version, state: "ready_for_upload",
     final_asset: asset, script: script || null, caption: script?.caption || null, hashtags: script?.hashtags || [],
     technical_report: project.content.render_report || null, quality_review: project.content.final_review || null };
+}
+
+export async function exportVideoDelivery({ db, store, projectRecordId, directory }) {
+  if (!directory) throw new Error("Delivery directory is required");
+  const packageData = await videoDeliveryPackage({ db, store, projectRecordId });
+  const bytes = await store.read(packageData.final_asset);
+  await mkdir(resolve(directory), { recursive: true });
+  const folder = await mkdtemp(join(resolve(directory), "rd-delivery-"));
+  const videoPath = join(folder, "final.mp4");
+  await writeFile(videoPath, bytes, { flag: "wx" });
+  await writeFile(join(folder, "package.json"), JSON.stringify(packageData, null, 2), { flag: "wx" });
+  return { directory: folder, video: videoPath, package: packageData };
 }
