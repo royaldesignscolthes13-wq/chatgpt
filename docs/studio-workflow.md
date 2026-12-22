@@ -1,16 +1,32 @@
 # Studio workflow
 
-The studio functions use an initialized database client and a local asset store. The commands below do not start a server. Supply a client module configured by the operator.
+The studio uses a supplied database client and an asset store. The local commands do not start a server or contact a model unless explicitly invoked for generation.
+
+## Product and script review
+
+1. Import approved candidate images using `node runtime/studio-assets.mjs add image.png --assets <directory>`. Keep the returned asset metadata.
+2. Create a product truth draft with `studio-runner.mjs truth-draft`. Its input contains productId, facts and sourceRefs, and optionally previousId.
+3. Request a review with `studio-pipeline.mjs request`. Input contains kind `product`, recordId of the draft and assets containing the asset metadata.
+4. Export the exact review snapshot and reference files with `studio-pipeline.mjs export`. Input contains requestId and the command takes `--review-dir <directory>`.
+5. The existing authenticated owner application must call `recordStudioDecision` from `studio-review.mjs` with the request ID, displayed snapshot hash, decision, notes and the authenticated owner's ID. The ID must come from the host's established owner session. The service does not authenticate callers. Do not expose it directly or take reviewerId from browser input.
+6. Apply the recorded decision using `studio-pipeline.mjs apply` with requestId. An approved product becomes an approved_product record. A changed product or draft requires a new review.
+
+All pipeline commands require `--clients <module> --assets <directory>`. The client module exports db. The current repository has no hosted owner-decision handler for this service. The dashboard displays review snapshots, and the owner application must connect its decision action before approvals can be completed through the UI.
+
+## Video production
+
+Create a script with `studio-runner.mjs script` using truthId, objective, audience and platform. Text generation requires `--allow-model-usage` and a configured ai client. Request, review and apply the script using kind `script`. Create a project with `studio-runner.mjs project` using the approved scriptId.
+
+Run `studio-pipeline.mjs produce` with projectRecordId, `--allow-video-usage` and optionally `--work-dir <directory>`. The supplied client module must export videoProvider and authorizeVideoUsage. Each new scene is subject to that usage callback. Generation pauses for a clip review. Request kind `clip` with the project record ID and scene index, then record and apply the owner decision. Resume using the new project record ID. Rejected clips can be revised with `studio-pipeline.mjs revise` using projectRecordId, scene and visualDirection. Previous versions remain stored.
+
+Once clips are reviewed, the editor renders with ffmpeg and ffprobe. Optional editing input contains voiceover and music paths, musicVolume and approvedLogo asset metadata. Music must be licensed. Scene text is included as a subtitle track. Request kind `final` for the rendered project, record and apply the decision, then use `studio-runner.mjs delivery` with projectRecordId and `--assets <directory>`. The package includes the final file reference, script, caption and hashtags. Nothing is automatically published.
+
+Example command shape
 
 ```text
-node runtime/studio-runner.mjs truth-draft draft.json --clients <module>
-node runtime/studio-runner.mjs script script.json --clients <module> --allow-model-usage
-node runtime/studio-runner.mjs project project.json --clients <module>
-node runtime/studio-runner.mjs delivery delivery.json --clients <module> --assets <directory>
+node runtime/studio-pipeline.mjs request review.json --clients <module> --assets <directory>
+node runtime/studio-pipeline.mjs export request.json --clients <module> --assets <directory> --review-dir <directory>
+node runtime/studio-pipeline.mjs apply request.json --clients <module> --assets <directory>
 ```
 
-The draft file contains productId, facts and sourceRefs, and optionally previousId. A draft is not an approved product truth record. Script input contains truthId, objective, audience and platform, with optional voiceLanguage and screenLanguage. Script generation requires an existing approved_product record with approved_assets and uses the configured model when explicitly enabled. The project file contains scriptId and optionally previousId. Delivery input contains projectRecordId. Delivery verifies the stored asset can be read and returns the script, caption, hashtags and available review details.
-
-The video production function accepts an asset store, video provider, visual review callbacks, work directory and optional editing paths for voiceover and licensed music. An approved logo asset can be supplied. Scene text is written as a timed subtitle track. Rendering requires ffmpeg and ffprobe. Review callbacks and approved product records must be provided by the actual owner workflow. The local asset store is not a hosted file service.
-
-Local tests use fixture data and bytes. Real provider generation, visual review, audio, rendering and downloads have not been verified in a deployed environment.
+Local tests use fixture records and bytes. They cover review, revision, resumption and delivery with a simulated renderer. Real provider output, FFmpeg rendering and hosted operation remain unverified. Local files are not a hosted storage service.
