@@ -9,6 +9,7 @@
   <script type="module" src="./assets/dashboard.js"></script>
   <script type="module" src="./assets/business-views.js"></script>
   <script type="module" src="./assets/business-chat.js"></script>
+  <script type="module" src="./assets/employee-activity.js"></script>
 </head>
 <body class="dashboard-page">
   <header class="topbar">
@@ -39,6 +40,13 @@
         <button type="button" data-view="video">Video Studio</button>
       </nav>
       <div id="business-panel" aria-live="polite"></div>
+    </section>
+    <section id="employee-activity" class="business-workspace" aria-label="Employee activity">
+      <h2>Employee activity</h2>
+      <p>Recent recorded tasks and daily reports, limited to the latest 50 tasks and 30 reports across the company.</p>
+      <label>Employee <select aria-label="Select employee activity"></select></label>
+      <button type="button">Refresh activity</button>
+      <div aria-live="polite"></div>
     </section>
     <section id="employee-list" class="employee-grid" aria-label="RD employee profiles"></section>
   </main>
