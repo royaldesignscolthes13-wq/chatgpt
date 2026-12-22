@@ -1,3 +1,4 @@
+import { businessPeriodSummary } from "./business-metrics.mjs";
 // Business orchestration. Supply initialized Supabase and OpenAI clients from the application runtime.
 // No external action tools are invoked by this module.
 const DATA = {
@@ -109,6 +110,9 @@ async function contextFor(db, slug, period) {
     const rows = checked(await query) || [];
     data[table] = rows;
     refs.push(...rows.map((row) => ({ table, id: row.id, date: row[dateField] || null })));
+  }
+  if (period && tables.includes("orders") && tables.includes("expenses")) {
+    data.period_summary = await businessPeriodSummary(db, period);
   }
   return { data, refs, limitations: "Each source is limited to the latest 50 matching records. Empty sources mean data is unavailable. Orders have no line items in this schema, so product-level sales cannot be calculated reliably." };
 }
