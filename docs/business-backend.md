@@ -16,3 +16,15 @@ node runtime/report-runner.mjs work-once --clients <client-module> --allow-model
 The client module supplies db, ai and model. The example does not start hosting or make a request by itself. Report generation may make one model call per profile, including RD HEAD. Confirm the available usage allowance before running it.
 
 Remaining work includes the application HTTP host and dashboard wiring, a persistent hosted scheduler/worker, actual provider connection verification and end-to-end testing with business data. Image and video generation are deferred. Local tests do not establish live provider availability.
+
+## Local HTTP host
+
+`runtime/local-server.mjs` serves the existing website and business read routes locally using an initialized client module. It is a development host and is not ready for public deployment.
+
+```text
+node runtime/local-server.mjs --clients <client-module>
+```
+
+The client module must export an initialized `db`. AI operations additionally need `ai` and `model`. The HTTP routes currently expose read operations for employees, tasks, reports and approvals. AI execution remains available through the business facade and CLI.
+
+The local HTTP integration test uses fixture data. In the current development environment its network request was blocked by the environment with EACCES. The route and HTTP adapter unit tests passed. Public hosting, dashboard end-to-end validation, provider calls and continuous scheduling remain outstanding.
