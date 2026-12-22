@@ -26,3 +26,15 @@ test("provider errors and duplicate periods are rejected", () => {
   const row = { campaign_id: "1", campaign_name: "C", date_start: "2026-12-01", date_stop: "2026-12-02", spend: "1" };
   assert.throws(() => metaInsightsExport({ source: "s", currency: "INR", rows: [row, row] }), /Duplicate/);
 });
+
+test("Shopify line item coverage is preserved for product rankings", () => {
+  const doc = shopifyExport({ source: "store", pages: [{ data: {
+    products: { edges: [{ node: { id: "p", title: "Tee", status: "ACTIVE" } }] },
+    orders: { edges: [{ node: { id: "o", createdAt: "2026-12-01T00:00:00Z", displayFinancialStatus: "PAID",
+      currentTotalPriceSet: { shopMoney: { amount: "100", currencyCode: "INR" } },
+      lineItems: { pageInfo: { hasNextPage: false }, edges: [{ node: { product: { id: "p" }, currentQuantity: 2 } }] } } }] }
+  } }] });
+  assert.equal(doc.records[0].data.metadata.rd_external_id, "p");
+  assert.equal(doc.records[1].data.source_payload.rd_line_items_complete, true);
+  assert.equal(prepareImport(doc).length, 2);
+});
