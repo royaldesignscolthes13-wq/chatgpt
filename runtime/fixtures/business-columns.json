@@ -95,5 +95,31 @@
     "source_payload",
     "created_at",
     "updated_at"
+  ],
+  "approval_requests": [
+    "id",
+    "action_type",
+    "requested_by_employee_id",
+    "summary",
+    "details",
+    "status",
+    "reviewed_by",
+    "reviewed_at",
+    "created_at"
+  ],
+  "employee_tasks": [
+    "id",
+    "employee_id",
+    "created_by_employee_id",
+    "title",
+    "description",
+    "priority",
+    "status",
+    "due_at",
+    "related_order_id",
+    "related_product_id",
+    "source_refs",
+    "created_at",
+    "updated_at"
   ]
 }
