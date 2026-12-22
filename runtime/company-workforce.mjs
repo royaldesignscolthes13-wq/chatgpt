@@ -1,4 +1,4 @@
-import { businessPeriodSummary } from "./business-metrics.mjs";
+import { businessPeriodSummary, productPeriodSummary } from "./business-metrics.mjs";
 // Business orchestration. Supply initialized Supabase and OpenAI clients from the application runtime.
 // No external action tools are invoked by this module.
 const DATA = {
@@ -114,9 +114,13 @@ async function contextFor(db, slug, period) {
     refs.push(...rows.map((row) => ({ table, id: row.id, date: row[dateField] || null })));
   }
   if (period && tables.includes("orders") && tables.includes("expenses")) {
-    data.period_summary = await businessPeriodSummary(db, period);
+    data.period_summary = await businessPeriodSummary(db, period, { includeProducts: tables.includes("products") });
+  } else if (tables.includes("orders") && tables.includes("products")) {
+    const end = new Date();
+    const recent = { start: new Date(end.getTime() - 30 * 86400000).toISOString(), end: end.toISOString() };
+    data.product_performance = await productPeriodSummary(db, period || recent);
   }
-  return { data, refs, limitations: "Each source is limited to the latest 50 matching records. Empty sources mean data is unavailable. Orders have no line items in this schema, so product-level sales cannot be calculated reliably." };
+  return { data, refs, limitations: "Raw source records are limited to the latest 50 matching records; period summaries use paginated records. Empty sources mean data is unavailable. Product rankings require complete mapped line items in source_payload and recorded design names. Missing mappings are excluded. Recent product rankings use the stated UTC period." };
 }
 function outputText(response) {
   if (typeof response.output_text === "string") return response.output_text;
