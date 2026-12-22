@@ -5,7 +5,7 @@ const DATA = {
   orders: ["id,external_source,order_status,payment_status,currency,revenue_amount,ordered_at", "ordered_at"],
   expenses: ["id,category,description,amount,currency,incurred_at,verified,source_ref", "incurred_at"],
   inventory: ["id,product_id,variant_sku,size,color,available_quantity,reserved_quantity,reorder_threshold,supplier_status,updated_at", "updated_at"],
-  shipping_records: ["id,order_id,provider,fulfillment_status,shipped_at,delivered_at,last_verified_at,updated_at", "updated_at"],
+  shipping_records: ["id,order_id,fulfillment_status,tracking_number,shipped_at,delivered_at,last_verified_at,updated_at", "updated_at"],
   marketing_campaigns: ["id,name,platform,status,spend_amount,currency,metrics,starts_at,ends_at,updated_at", "updated_at"],
   company_memory: ["id,category,title,content,source_refs,updated_at", "updated_at"],
   daily_reports: ["id,employee_id,report_date,report,status", "report_date"],
