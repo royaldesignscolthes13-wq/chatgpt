@@ -43,8 +43,9 @@ export function summarizeBusiness({ orders = [], expenses = [] }) {
 async function readPeriod(db, table, columns, dateField, period) {
   const rows = [], page = 500;
   for (let offset = 0; offset < 100000; offset += page) {
-    const result = await db.from(table).select(columns).gte(dateField, period.start).lt(dateField, period.end)
-      .order("id", { ascending: true }).range(offset, offset + page - 1);
+    let query = db.from(table).select(columns);
+    if (period) query = query.gte(dateField, period.start).lt(dateField, period.end);
+    const result = await query.order("id", { ascending: true }).range(offset, offset + page - 1);
     if (result.error) throw new Error(result.error.message || "Business totals unavailable");
     const batch = result.data || [];
     rows.push(...batch);
@@ -52,9 +53,59 @@ async function readPeriod(db, table, columns, dateField, period) {
   }
   throw new Error("Business totals exceed the supported record limit");
 }
-export async function businessPeriodSummary(db, period) {
+// Only complete line-item records from paid, non-cancelled orders are ranked.
+export function summarizeProducts(orders, products) {
+  const lookup = new Map();
+  for (const product of products) {
+    const meta = product.metadata || {};
+    if (meta.rd_external_source && meta.rd_external_id)
+      {
+        const key = JSON.stringify([meta.rd_external_source, meta.rd_external_id]);
+        lookup.set(key, lookup.has(key) ? null : product);
+      }
+  }
+  const counts = new Map(), designs = new Map();
+  let includedOrders = 0, excludedOrders = 0, unmatchedLines = 0;
+  for (const order of orders) {
+    const payload = order.source_payload || {};
+    if (String(order.payment_status).toLowerCase() !== "paid" ||
+        ["cancelled", "canceled"].includes(String(order.order_status).toLowerCase()) ||
+        payload.rd_line_items_complete !== true || !Array.isArray(payload.rd_line_items)) {
+      excludedOrders++; continue;
+    }
+    includedOrders++;
+    for (const line of payload.rd_line_items) {
+      if (!line || typeof line !== "object") { unmatchedLines++; continue; }
+      const product = lookup.get(JSON.stringify([order.external_source, line.product_external_id]));
+      if (!product || !Number.isSafeInteger(line.quantity) || line.quantity < 0) { unmatchedLines++; continue; }
+      const row = counts.get(product.id) || { product_id: product.id, name: product.name, design_name: product.design_name || null, units: 0 };
+      row.units += line.quantity; counts.set(product.id, row);
+      if (product.design_name) designs.set(product.design_name, (designs.get(product.design_name) || 0) + line.quantity);
+    }
+  }
+  const rankedProducts = [...counts.values()].sort((a,b) => b.units - a.units || a.name.localeCompare(b.name));
+  const rankedDesigns = [...designs].map(([name,units]) => ({ name, units })).sort((a,b) => b.units - a.units || a.name.localeCompare(b.name));
+  return { products: rankedProducts.slice(0, 50), designs: rankedDesigns.slice(0, 50),
+    product_count: rankedProducts.length, design_count: rankedDesigns.length,
+    included_orders: includedOrders, excluded_orders: excludedOrders, unmatched_lines: unmatchedLines,
+    basis: "Current recorded units in paid, non-cancelled orders with complete line items. Missing product mappings are excluded. Design names must be recorded." };
+}
+export async function productPeriodSummary(db, period) {
   if (!period?.start || !period?.end || period.start >= period.end) throw new Error("Valid period required");
-  const orders = await readPeriod(db, "orders", "id,order_status,payment_status,currency,revenue_amount", "ordered_at", period);
+  const orders = await readPeriod(db, "orders", "id,order_status,payment_status,external_source,source_payload", "ordered_at", period);
+  const products = orders.some(order => order.source_payload?.rd_line_items_complete === true)
+    ? await readPeriod(db, "products", "id,name,design_name,metadata", null, null) : [];
+  return { period, ...summarizeProducts(orders, products) };
+}
+export async function businessPeriodSummary(db, period, { includeProducts = false } = {}) {
+  if (!period?.start || !period?.end || period.start >= period.end) throw new Error("Valid period required");
+  const orders = await readPeriod(db, "orders", "id,order_status,payment_status,currency,revenue_amount,external_source,source_payload", "ordered_at", period);
   const expenses = await readPeriod(db, "expenses", "id,currency,amount,verified", "incurred_at", period);
-  return { period, ...summarizeBusiness({ orders, expenses }) };
+  const result = { period, ...summarizeBusiness({ orders, expenses }) };
+  if (includeProducts) {
+    const products = orders.some(order => order.source_payload?.rd_line_items_complete === true)
+      ? await readPeriod(db, "products", "id,name,design_name,metadata", null, null) : [];
+    result.product_performance = summarizeProducts(orders, products);
+  }
+  return result;
 }
