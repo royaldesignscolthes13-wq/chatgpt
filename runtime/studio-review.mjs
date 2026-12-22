@@ -194,3 +194,16 @@ export async function exportStudioReview({ db, store, requestId, directory }) {
   await writeFile(join(folder, "review.json"), JSON.stringify({ request, files }, null, 2), { flag: "wx" });
   return { directory: folder, files, snapshot_hash: details.snapshot_hash };
 }
+
+export async function studioReviewAsset({ db, store, requestId, index = 0 }) {
+  if (!store || !Number.isSafeInteger(index) || index < 0) throw new Error("Review asset is unavailable");
+  const request = checked(await db.from("approval_requests").select("id,details").eq("id", requestId).single());
+  if (request?.details?.kind !== "studio_review") throw new Error("Studio review not found");
+  const details = request.details;
+  const assets = details.review_kind === "product" ? details.assets || [] :
+    details.snapshot?.evidence?.asset ? [details.snapshot.evidence.asset] : [];
+  const asset = assets[index];
+  if (!asset || !["image/png", "image/jpeg", "video/mp4"].includes(asset.mime_type))
+    throw new Error("Review asset not found");
+  return { bytes: await store.read(asset), mimeType: asset.mime_type };
+}
