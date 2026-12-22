@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 
 const TABLES = {
-  products: { required: ["name"], fields: ["sku","name","description","design_name","category","status"] },
-  orders: { required: ["ordered_at"], fields: ["external_source","external_order_id","order_status","payment_status","currency","revenue_amount","ordered_at","customer_ref"] },
+  products: { required: ["name"], fields: ["sku","name","description","design_name","category","status","metadata"] },
+  orders: { required: ["ordered_at"], fields: ["external_source","external_order_id","order_status","payment_status","currency","revenue_amount","ordered_at","customer_ref","source_payload"] },
   expenses: { required: ["category","description","amount","incurred_at"], fields: ["category","description","amount","currency","incurred_at","source_ref","verified"] },
   inventory: { required: ["product_key","available_quantity"], fields: ["product_key","variant_sku","size","color","available_quantity","reserved_quantity","reorder_threshold","supplier_status","source_ref"] },
   shipping_records: { required: ["order_key","fulfillment_status"], fields: ["order_key","provider","fulfillment_status","tracking_number","shipped_at","delivered_at","last_verified_at"] },
@@ -53,8 +53,8 @@ export function prepareImport(document) {
         if (field === "incurred_at" && !/^\d{4}-\d{2}-\d{2}$/.test(value)) throw new Error("incurred_at must be a date");
       } else if (field === "verified") {
         if (typeof value !== "boolean") throw new Error("verified must be boolean");
-      } else if (field === "metrics" || field === "source_refs") {
-        if (typeof value !== "object" || (field === "source_refs" && !Array.isArray(value)) || (field === "metrics" && Array.isArray(value))) throw new Error("Invalid " + field);
+      } else if (["metrics","source_refs","metadata","source_payload"].includes(field)) {
+        if (typeof value !== "object" || (field === "source_refs" && !Array.isArray(value)) || (field !== "source_refs" && Array.isArray(value))) throw new Error("Invalid " + field);
       } else {
         text(value, field);
       }
