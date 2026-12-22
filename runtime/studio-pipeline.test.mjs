@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, rm, readFile, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { saveProductTruthDraft, createVideoProjectFromScript, produceVideo, videoDeliveryPackage, localAssetStore } from "./studio-workflow.mjs";
+import { saveProductTruthDraft, createVideoProjectFromScript, produceVideo, videoDeliveryPackage, exportVideoDelivery, localAssetStore } from "./studio-workflow.mjs";
 import { prepareVideoScript } from "./video-script.mjs";
 import { requestStudioReview, recordStudioDecision, applyStudioReview, reviseStudioProject, exportStudioReview } from "./studio-review.mjs";
 
@@ -82,6 +82,8 @@ test("product, script, clip and final review move a video through the recorded w
     const delivery = await videoDeliveryPackage({ db, store, projectRecordId: ready.id });
     assert.equal(delivery.state, "ready_for_upload");
     assert.equal(delivery.caption, "New tee");
+    const exported = await exportVideoDelivery({ db, store, projectRecordId: ready.id, directory: dir });
+    assert.equal((await readFile(exported.video)).toString(), "fixture final");
   } finally { await rm(dir, { recursive: true, force: true }); }
 });
 test("a rejected clip can be revised without losing the prior version", async () => {
@@ -91,7 +93,8 @@ test("a rejected clip can be revised without losing the prior version", async ()
     const store = localAssetStore(dir);
     const clipAsset = await store.put(Buffer.from("clip"), "video/mp4");
     const id = crypto.randomUUID();
-    tables.company_memory.push({ id, category: "video_project", content: { project_id: "p", version: 1,
+    tables.company_memory.push({ id: "truth", category: "approved_product", content: { state: "approved", review_id: "review", product_id: "product", product_snapshot: tables.products[0] } });
+    tables.company_memory.push({ id, category: "video_project", content: { project_id: "p", product_id: "product", truth_id: "truth", version: 1,
       state: "generation_quality_check_pending", scenes: [{ visual_direction: "Old", duration_seconds: 3 }],
       clips: [{ scene: 0, asset: clipAsset }] } });
     const request = await requestStudioReview({ db, store, kind: "clip", recordId: id, scene: 0 });
