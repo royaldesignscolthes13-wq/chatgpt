@@ -43,6 +43,10 @@ async function subject({ db, store, kind, recordId, scene, assets }) {
   if (!CATEGORIES[kind]) throw new Error("Unknown review kind");
   const row = await read(db, recordId, CATEGORIES[kind]);
   const content = row.content;
+  if (kind === "clip" || kind === "final") {
+    const truth = await currentApprovedTruth(db, content.truth_id);
+    if (truth.content.product_id !== content.product_id) throw new Error("Project product does not match approved truth");
+  }
   let evidence;
   if (kind === "product") {
     if (!content.product_id || !content.facts || typeof content.facts !== "object" || Array.isArray(content.facts) ||
