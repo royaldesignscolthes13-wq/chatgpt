@@ -3,6 +3,8 @@ const views = { tasks: "Tasks", reports: "Reports", approvals: "Approvals" };
 const root = document.querySelector("#business-workspace");
 const panel = root?.querySelector("#business-panel");
 let current = "tasks";
+let requestNumber = 0;
+const errors = {};
 const records = { tasks: null, reports: null, approvals: null };
 function element(tag, value) {
   const node = document.createElement(tag);
@@ -15,7 +17,7 @@ function render() {
   panel.setAttribute("aria-label", views[current]);
   const rows = records[current];
   if (rows === null) {
-    panel.append(element("p", "Not connected to the business backend yet."));
+    panel.append(element("p", errors[current] || "Loading business records…"));
   } else if (!rows.length) {
     panel.append(element("p", "No " + current + " recorded."));
   } else {
@@ -36,10 +38,25 @@ export function setBusinessRecords(kind, rows) {
   if (!(kind in records) || !Array.isArray(rows)) throw new Error("Invalid business view data");
   records[kind] = rows;
   render();
+  loadView(current);
+}
+async function loadView(kind) {
+  const request = ++requestNumber;
+  try {
+    const response = await fetch("./api/business/" + kind, { cache: "no-store" });
+    if (!response.ok) throw new Error("Unavailable");
+    const data = await response.json();
+    if (!Array.isArray(data.records)) throw new Error("Unexpected response");
+    records[kind] = data.records;
+    delete errors[kind];
+  } catch {
+    errors[kind] = "Business backend is unavailable. Connect the application host to load records.";
+  }
+  if (request === requestNumber) render();
 }
 if (root) {
   root.querySelectorAll("[data-view]").forEach(button => {
-    button.addEventListener("click", () => { current = button.dataset.view; render(); });
+    button.addEventListener("click", () => { current = button.dataset.view; render(); loadView(current); });
   });
   render();
 }
