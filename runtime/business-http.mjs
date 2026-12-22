@@ -6,6 +6,18 @@ export function businessHttpAdapter(backend, { allowModelUsage = false } = {}) {
   return async function handleBusinessHttp(request, response) {
     const url = new URL(request.url || "/", "http://localhost");
     if (!url.pathname.startsWith("/api/business/")) return false;
+    if (url.pathname === "/api/business/studio-asset" && request.method === "GET") {
+      try {
+        const index = Number(url.searchParams.get("index") || "0");
+        const asset = await backend.studioAsset(url.searchParams.get("requestId"), index);
+        response.writeHead(200, { "Content-Type": asset.mimeType, "Content-Length": asset.bytes.length });
+        response.end(asset.bytes);
+      } catch {
+        response.writeHead(404, { "Content-Type": "application/json" });
+        response.end(JSON.stringify({ error: "Review asset is unavailable" }));
+      }
+      return true;
+    }
     let result;
     if (url.pathname === "/api/business/request" && request.method === "POST") {
       if (!allowModelUsage) {
