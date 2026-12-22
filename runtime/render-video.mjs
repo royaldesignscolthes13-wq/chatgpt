@@ -2,6 +2,7 @@ import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { readFile, writeFile, access } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
 
 const exec = promisify(execFile);
 async function probe(path) {
@@ -95,7 +96,7 @@ export async function renderVideo(manifestPath) {
   await writeFile(output + ".report.json", JSON.stringify(report, null, 2), { flag: "wx" });
   return report;
 }
-if (process.argv[1] && resolve(process.argv[1]) === resolve(new URL(import.meta.url).pathname.replace(/^\/(\w:)/, "$1"))) {
+if (process.argv[1] && resolve(process.argv[1]) === resolve(fileURLToPath(import.meta.url))) {
   if (!process.argv[2]) throw new Error("Provide a render manifest JSON file");
   console.log(JSON.stringify(await renderVideo(process.argv[2]), null, 2));
 }
