@@ -1,9 +1,10 @@
+import { studioReviewAsset } from "./studio-review.mjs";
 import { runCompanyRequest } from "./company-workforce.mjs";
 import { runDepartmentBatch, listDepartmentWork } from "./department-work.mjs";
 import { scheduleReports, processReportJob } from "./report-worker.mjs";
 
 // Business operations facade for a future application host. Supply initialized clients.
-export function createBusinessBackend({ db, ai, model }) {
+export function createBusinessBackend({ db, ai, model, assetStore }) {
   if (!db) throw new Error("Database client required");
   function checked(result) {
     if (result.error) throw new Error(result.error.message || "Business data request failed");
@@ -24,6 +25,9 @@ export function createBusinessBackend({ db, ai, model }) {
       const date = { daily: "report_date", weekly: "week_start", monthly: "report_month" }[kind];
       if (!table || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Invalid report selection");
       return checked(await db.from(table).select("*").order(date, { ascending: false }).limit(limit));
+    },
+    async studioAsset(requestId, index = 0) {
+      return studioReviewAsset({ db, store: assetStore, requestId, index });
     },
     async studio(kind, limit = 50) {
       const categories = { creative: ["creative_asset", "product_truth_draft", "approved_product"], video: ["video_project", "video_script"] }[kind];
