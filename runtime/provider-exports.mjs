@@ -29,14 +29,20 @@ export function shopifyExport({ source, pages }) {
           const status = { ACTIVE: "active", DRAFT: "draft", ARCHIVED: "discontinued" }[node.status];
           if (!status) throw new Error("Unknown Shopify product status");
           records.push({ type, key, data: { name: requireString(node.title, "title"),
-            ...(node.description?.trim() ? { description: node.description } : {}), category: node.productType || null, status } });
+            ...(node.description?.trim() ? { description: node.description } : {}), category: node.productType || null, status,
+            metadata: { rd_external_id: key, rd_external_source: source } } });
         } else {
           const total = node.currentTotalPriceSet?.shopMoney;
+          const items = node.lineItems;
+          const lines = Array.isArray(items?.edges) ? items.edges.map(({ node: line }) => ({
+            product_external_id: line?.product?.id || null, quantity: line?.currentQuantity
+          })) : null;
           records.push({ type, key, data: { external_source: source, external_order_id: key,
             ordered_at: requireString(node.createdAt, "createdAt"),
             order_status: node.cancelledAt ? "cancelled" : (node.displayFulfillmentStatus || "unknown").toLowerCase(),
             payment_status: (node.displayFinancialStatus || "unknown").toLowerCase(),
-            currency: requireString(total?.currencyCode, "currencyCode"), revenue_amount: money(total?.amount, "amount") } });
+            currency: requireString(total?.currencyCode, "currencyCode"), revenue_amount: money(total?.amount, "amount"),
+            ...(lines ? { source_payload: { rd_line_items: lines, rd_line_items_complete: items.pageInfo?.hasNextPage === false } } : {}) } });
         }
       }
     }
