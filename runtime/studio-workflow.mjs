@@ -1,3 +1,4 @@
+import { currentApprovedTruth } from "./studio-review.mjs";
 import { sceneSubtitles } from "./studio-captions.mjs";
 import { createHash, randomUUID } from "node:crypto";
 import { mkdir, readFile, writeFile, mkdtemp } from "node:fs/promises";
@@ -8,6 +9,11 @@ const TYPES = { "image/png": "png", "image/jpeg": "jpg", "video/mp4": "mp4" };
 function checked(result) {
   if (result.error) throw new Error(result.error.message || "Studio data request failed");
   return result.data;
+}
+function sameScenes(a, b) {
+  const fields = ["visual_direction", "voiceover", "onscreen_text", "transition", "duration_seconds"];
+  return Array.isArray(a) && Array.isArray(b) && a.length === b.length &&
+    a.every((scene, i) => fields.every(field => (scene[field] ?? null) === (b[i]?.[field] ?? null)));
 }
 function requireText(value, label) {
   if (typeof value !== "string" || !value.trim()) throw new Error(label + " is required");
@@ -131,7 +137,13 @@ export async function createCreativeAsset({ db, store, provider, authorizeUsage,
   return row;
 }
 export async function createVideoProject({ db, truthId, objective, audience, platform, scenes, previousId = null, scriptId = null }) {
-  const truth = await readRecord(db, truthId, "approved_product");
+  const truth = await currentApprovedTruth(db, truthId);
+  if (scriptId) {
+    const script = await readRecord(db, scriptId, "video_script");
+    if (script.content.state !== "approved" || !script.content.review_id || script.content.truth_id !== truthId)
+      throw new Error("The script must be approved for this product truth");
+    if (!sameScenes(scenes, script.content.script?.scenes)) throw new Error("Scenes must match the approved script");
+  }
   if (!truth.content.product_id || !Array.isArray(truth.content.approved_assets) || !truth.content.approved_assets.length)
     throw new Error("Approved product truth and reference assets are required");
   if (!Array.isArray(scenes) || !scenes.length || scenes.length > 10) throw new Error("Provide one to ten scenes");
@@ -153,9 +165,18 @@ export async function createVideoProject({ db, truthId, objective, audience, pla
     scenes, state: "storyboard"
   }, [{ table: "company_memory", id: truthId }, ...(scriptId ? [{ table: "company_memory", id: scriptId }] : [])]);
 }
-export async function produceVideo({ db, store, provider, authorizeUsage, projectRecordId, reviewClip, reviewFinal, workDirectory, editing = {}, aspectRatio = "9:16", retryUncertain = false }) {
+export async function produceVideo({ db, store, provider, authorizeUsage, projectRecordId, workDirectory, editing = {}, aspectRatio = "9:16", retryUncertain = false, render = renderVideo }) {
   let project = await readRecord(db, projectRecordId, "video_project");
-  const truth = await readRecord(db, project.content.truth_id, "approved_product");
+  if (!project.content.script_id) throw new Error("An approved script is required before video generation");
+  const script = await readRecord(db, project.content.script_id, "video_script");
+  if (script.content.state !== "approved" || !script.content.review_id || script.content.truth_id !== project.content.truth_id)
+    throw new Error("An approved script for this product is required");
+  if (!sameScenes(project.content.scenes, script.content.script?.scenes) && !project.content.revision_review_id)
+    throw new Error("Project scenes differ from the approved script");
+  if (["scene_revision_required", "final_revision_required"].includes(project.content.state))
+    throw new Error("Revise the project before continuing");
+  if (["final_quality_check_pending", "founder_review", "ready_for_upload"].includes(project.content.state)) return project;
+  const truth = await currentApprovedTruth(db, project.content.truth_id);
   const refs = truth.content.approved_assets || [];
   if (!refs.length || truth.content.product_id !== project.content.product_id) throw new Error("Product truth does not match");
   const references = await Promise.all(refs.slice(0, 6).map(async (asset) => ({
@@ -175,9 +196,10 @@ export async function produceVideo({ db, store, provider, authorizeUsage, projec
       const scene = project.content.scenes[i];
       const existing = clips.find((clip) => clip.scene === i);
       if (existing) {
-        if (!existing.review?.approved && typeof reviewClip === "function")
-          existing.review = await reviewClip({ asset: existing.asset, scene, truth: truth.content, store });
-        if (!existing.review?.approved) { await snapshot("generation_quality_check_pending", { clips }); return project; }
+        if (!existing.review?.approved || !existing.review?.review_id) {
+          if (project.content.state === "generation_quality_check_pending") return project;
+          await snapshot("generation_quality_check_pending", { clips }); return project;
+        }
         await snapshot("generation_quality_check", { clips });
         continue;
       }
@@ -187,12 +209,11 @@ export async function produceVideo({ db, store, provider, authorizeUsage, projec
         ". Scene direction: " + scene.visual_direction + ". Preserve the referenced garment, artwork and colours. Do not invent branding.";
       const result = await provider.generate({ prompt, references, aspectRatio });
       const asset = await store.put(result.bytes, result.mimeType);
-      await usageRecord(db, project.content.project_id, "video", result);
-      let review = { approved: false, notes: ["Visual review is required"] };
-      if (typeof reviewClip === "function") review = await reviewClip({ asset, scene, truth: truth.content, store });
+      const review = { approved: false, notes: ["Visual review is required"] };
       clips.push({ scene: i, asset, review, duration_seconds: scene.duration_seconds });
-      await snapshot(review.approved ? "generation_quality_check" : "generation_quality_check_pending", { clips });
-      if (!review.approved) return project;
+      await snapshot("generation_quality_check_pending", { clips });
+      await usageRecord(db, project.content.project_id, "video", result);
+      return project;
     }
     if (!workDirectory) { await snapshot("editor_handoff", { clips }); return project; }
     await mkdir(workDirectory, { recursive: true });
@@ -213,13 +234,10 @@ export async function produceVideo({ db, store, provider, authorizeUsage, projec
     const manifestPath = join(folder, "render.json");
     await writeFile(manifestPath, JSON.stringify(manifest, null, 2), { flag: "wx" });
     await snapshot("cinematic_editing", { clips });
-    const render = await renderVideo(manifestPath);
-    const finalAsset = await store.put(await readFile(render.output), "video/mp4");
-    const review = typeof reviewFinal === "function"
-      ? await reviewFinal({ asset: finalAsset, render, truth: truth.content, store })
-      : { approved: false, notes: ["Final review is required"] };
-    await snapshot(review.approved && render.durationWithinTolerance ? "founder_review" : "final_quality_check_pending",
-      { clips, final_asset: finalAsset, render_report: render, final_review: review });
+    const renderReport = await render(manifestPath);
+    const finalAsset = await store.put(await readFile(renderReport.output), "video/mp4");
+    await snapshot(renderReport.durationWithinTolerance ? "final_quality_check_pending" : "final_revision_required",
+      { clips, final_asset: finalAsset, render_report: renderReport, final_review: { approved: false, notes: ["Final review is required"] } });
     return project;
   } catch (error) {
     await snapshot("failed", { clips, error: String(error.message || error), retry_note: "Review provider status before retrying a paid request." });
@@ -230,19 +248,20 @@ export async function produceVideo({ db, store, provider, authorizeUsage, projec
 export async function createVideoProjectFromScript({ db, scriptId, previousId = null }) {
   const row = await readRecord(db, scriptId, "video_script");
   const script = row.content;
-  if (!script.truth_id || !script.script?.scenes?.length) throw new Error("A stored script and product truth are required");
+  if (script.state !== "approved" || !script.review_id || !script.truth_id || !script.script?.scenes?.length)
+    throw new Error("A reviewed and approved script is required");
   return createVideoProject({ db, truthId: script.truth_id, objective: script.objective,
     audience: script.audience, platform: script.platform, scenes: script.script.scenes, scriptId, previousId });
 }
 
 export async function videoDeliveryPackage({ db, store, projectRecordId }) {
   const project = await readRecord(db, projectRecordId, "video_project");
-  if (project.content.state !== "founder_review" || !project.content.final_asset)
+  if (project.content.state !== "ready_for_upload" || !project.content.final_asset || !project.content.final_review?.review_id)
     throw new Error("A rendered project awaiting founder review is required");
   const asset = project.content.final_asset;
   await store.read(asset);
   const script = project.content.script_id ? (await readRecord(db, project.content.script_id, "video_script")).content.script : null;
-  return { project_id: project.content.project_id, version: project.content.version, state: "founder_review",
+  return { project_id: project.content.project_id, version: project.content.version, state: "ready_for_upload",
     final_asset: asset, script: script || null, caption: script?.caption || null, hashtags: script?.hashtags || [],
     technical_report: project.content.render_report || null, quality_review: project.content.final_review || null };
 }
