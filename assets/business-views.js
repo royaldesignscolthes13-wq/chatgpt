@@ -1,11 +1,11 @@
 // Business views accept records from the application host when it is available.
-const views = { tasks: "Tasks", reports: "Reports", approvals: "Approvals" };
+const views = { tasks: "Tasks", reports: "Reports", approvals: "Approvals", creative: "Creative Studio", video: "Video Studio" };
 const root = document.querySelector("#business-workspace");
 const panel = root?.querySelector("#business-panel");
 let current = "tasks";
 let requestNumber = 0;
 const errors = {};
-const records = { tasks: null, reports: null, approvals: null };
+const records = { tasks: null, reports: null, approvals: null, creative: null, video: null };
 function element(tag, value) {
   const node = document.createElement(tag);
   node.textContent = value == null ? "" : String(value);
@@ -29,6 +29,8 @@ function render() {
       if (row.priority) card.append(element("p", "Priority: " + row.priority));
       if (row.description) card.append(element("p", row.description));
       if (row.report) card.append(element("pre", JSON.stringify(row.report, null, 2)));
+      if (row.category) card.append(element("p", row.category));
+      if (row.content) card.append(element("pre", JSON.stringify(row.content, null, 2)));
       panel.append(card);
     }
   }
@@ -42,7 +44,8 @@ export function setBusinessRecords(kind, rows) {
 async function loadView(kind) {
   const request = ++requestNumber;
   try {
-    const response = await fetch("./api/business/" + kind, { cache: "no-store" });
+    const endpoint = ["creative", "video"].includes(kind) ? "studio?kind=" + kind : kind;
+    const response = await fetch("./api/business/" + endpoint, { cache: "no-store" });
     if (!response.ok) throw new Error("Unavailable");
     const data = await response.json();
     if (!Array.isArray(data.records)) throw new Error("Unexpected response");
