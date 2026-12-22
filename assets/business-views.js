@@ -38,7 +38,6 @@ export function setBusinessRecords(kind, rows) {
   if (!(kind in records) || !Array.isArray(rows)) throw new Error("Invalid business view data");
   records[kind] = rows;
   render();
-  loadView(current);
 }
 async function loadView(kind) {
   const request = ++requestNumber;
@@ -59,4 +58,5 @@ if (root) {
     button.addEventListener("click", () => { current = button.dataset.view; render(); loadView(current); });
   });
   render();
+  loadView(current);
 }
