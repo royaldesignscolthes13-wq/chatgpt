@@ -18,3 +18,9 @@ test("persistent enqueue receives stable keys", async () => {
   await enqueueDueReports({ now: new Date("2026-12-21T04:00:00Z") }, async j => seen.push(j.deduplicationKey));
   assert.deepEqual(seen, ["report:daily:2026-12-20", "report:weekly:2026-12-14"]);
 });
+
+test("historical catch-up includes a missed weekly schedule", () => {
+  const now = new Date("2026-12-21T02:00:00Z");
+  assert.deepEqual(dueReports({ now }), []);
+  assert.deepEqual(dueReports({ now, ignoreTime: true }).map(job => job.kind), ["daily", "weekly"]);
+});
