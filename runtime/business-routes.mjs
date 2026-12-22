@@ -6,6 +6,7 @@ export async function businessRoute(backend, method, url) {
     "/api/business/employees": () => backend.employees(),
     "/api/business/tasks": () => backend.tasks(),
     "/api/business/reports": () => backend.reports(parsed.searchParams.get("kind") || "daily"),
+    "/api/business/studio": () => backend.studio(parsed.searchParams.get("kind") || "creative"),
     "/api/business/approvals": () => backend.approvals()
   };
   const run = routes[parsed.pathname];
