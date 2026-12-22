@@ -1,0 +1,99 @@
+{
+  "company_memory": [
+    "id",
+    "category",
+    "title",
+    "content",
+    "source_refs",
+    "confidence",
+    "created_by_employee_id",
+    "created_at",
+    "updated_at"
+  ],
+  "daily_reports": [
+    "id",
+    "employee_id",
+    "report_date",
+    "report",
+    "status",
+    "created_at"
+  ],
+  "expenses": [
+    "id",
+    "category",
+    "description",
+    "amount",
+    "currency",
+    "incurred_at",
+    "verified",
+    "source_ref",
+    "metadata",
+    "created_at"
+  ],
+  "inventory": [
+    "id",
+    "product_id",
+    "variant_sku",
+    "size",
+    "color",
+    "available_quantity",
+    "reserved_quantity",
+    "reorder_threshold",
+    "supplier_status",
+    "source_ref",
+    "updated_at"
+  ],
+  "marketing_campaigns": [
+    "id",
+    "name",
+    "platform",
+    "status",
+    "spend_amount",
+    "currency",
+    "metrics",
+    "source_refs",
+    "starts_at",
+    "ends_at",
+    "created_at",
+    "updated_at"
+  ],
+  "orders": [
+    "id",
+    "external_source",
+    "external_order_id",
+    "order_status",
+    "payment_status",
+    "currency",
+    "revenue_amount",
+    "customer_ref",
+    "source_payload",
+    "ordered_at",
+    "created_at",
+    "updated_at"
+  ],
+  "products": [
+    "id",
+    "sku",
+    "name",
+    "description",
+    "design_name",
+    "category",
+    "status",
+    "metadata",
+    "created_at",
+    "updated_at"
+  ],
+  "shipping_records": [
+    "id",
+    "order_id",
+    "provider",
+    "fulfillment_status",
+    "tracking_number",
+    "shipped_at",
+    "delivered_at",
+    "last_verified_at",
+    "source_payload",
+    "created_at",
+    "updated_at"
+  ]
+}
