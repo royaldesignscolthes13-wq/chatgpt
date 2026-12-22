@@ -7,6 +7,7 @@
   <title>RD CLOTH — Employee Directory</title>
   <link rel="stylesheet" href="./assets/styles.css">
   <script type="module" src="./assets/dashboard.js"></script>
+  <script type="module" src="./assets/business-views.js"></script>
 </head>
 <body class="dashboard-page">
   <header class="topbar">
@@ -18,6 +19,15 @@
     <h1>Employee directory</h1>
     <p class="intro">Permanent employee profiles connected to the shared Supabase source of truth.</p>
     <p id="dashboard-message" class="message" role="status" aria-live="polite">Checking your owner session…</p>
+    <section id="business-workspace" class="business-workspace" aria-label="Business workspace">
+      <h2>Business workspace</h2>
+      <nav class="business-nav" aria-label="Business views">
+        <button type="button" data-view="tasks">Tasks</button>
+        <button type="button" data-view="reports">Reports</button>
+        <button type="button" data-view="approvals">Approvals</button>
+      </nav>
+      <div id="business-panel" aria-live="polite"></div>
+    </section>
     <section id="employee-list" class="employee-grid" aria-label="RD employee profiles"></section>
   </main>
 </body>
