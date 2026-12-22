@@ -10,13 +10,13 @@ const files = new Map([
   ["/", ["index.html", "text/html"]],
   ["/index.html", ["index.html", "text/html"]],
   ["/dashboard.html", ["dashboard.html", "text/html"]],
-  ...["styles.css", "dashboard.js", "business-views.js", "auth.js", "login.js", "supabase-config.js"].map(name =>
+  ...["styles.css", "dashboard.js", "business-views.js", "business-chat.js", "auth.js", "login.js", "supabase-config.js"].map(name =>
     ["/assets/" + name, ["assets/" + name, name.endsWith(".css") ? "text/css" : "text/javascript"]])
 ]);
 
 // Local development host. Supply an initialized client module.
 export function createLocalBusinessServer(clients) {
-  const adapter = businessHttpAdapter(createBusinessBackend(clients));
+  const adapter = businessHttpAdapter(createBusinessBackend(clients), { allowModelUsage: clients.allowModelUsage === true });
   return createServer(async (req, res) => {
     try {
       if (await adapter(req, res)) return;
