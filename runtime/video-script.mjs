@@ -7,7 +7,7 @@ const schema = {
     scenes: { type: "array", items: { type: "object", additionalProperties: false,
       properties: {
         visual_direction: { type: "string" }, voiceover: { type: "string" }, onscreen_text: { type: "string" },
-        transition: { type: "string" }, duration_seconds: { type: "number" }
+        transition: { type: "string", enum: ["cut", "fade"] }, duration_seconds: { type: "number" }
       },
       required: ["visual_direction", "voiceover", "onscreen_text", "transition", "duration_seconds"]
     } }
@@ -25,12 +25,12 @@ export async function prepareVideoScript({ db, provider, authorizeUsage, truthId
   if (typeof authorizeUsage !== "function" || await authorizeUsage({ kind: "text", truthId }) !== true) throw new Error("Text generation requires authorization");
   const result = await provider.generate({
     name: "video_script", schema,
-    instructions: "Create an original premium RD CLOTH advertising script and storyboard. Use only verified product facts and approved claims supplied in the input. Do not invent offers, specifications or guarantees. Match the requested languages and platform. Provide one to ten scenes, each lasting 1 to 15 seconds.",
+    instructions: "Create an original premium RD CLOTH advertising script and storyboard. Use only verified product facts and approved claims supplied in the input. Do not invent offers, specifications or guarantees. Match the requested languages and platform. Provide one to ten scenes, each lasting 1 to 15 seconds. Use cut or fade for the outgoing transition.",
     input: JSON.stringify({ product: truth.content, sources: truth.source_refs, objective, audience, platform, voiceLanguage, screenLanguage })
   });
   const script = JSON.parse(result.text);
   if (!Array.isArray(script.scenes) || !script.scenes.length || script.scenes.length > 10 ||
-      script.scenes.some(s => !s.visual_direction?.trim() || !Number.isFinite(s.duration_seconds) || s.duration_seconds < 1 || s.duration_seconds > 15))
+      script.scenes.some(s => !s.visual_direction?.trim() || !Number.isFinite(s.duration_seconds) || s.duration_seconds < 1 || s.duration_seconds > 15 || !["cut", "fade"].includes(s.transition)))
     throw new Error("Generated scenes are invalid");
   const row = checked(await db.from("company_memory").insert({
     category: "video_script", title: "Video script for " + truth.content.product_id,
