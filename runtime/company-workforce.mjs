@@ -46,13 +46,14 @@ export function routeEmployee(message, profiles, requestedSlug) {
     if (!match) throw new Error("Unknown employee");
     return match;
   }
-  const text = " " + normalize(message) + " ";
-  const matches = profiles.filter((p) => {
-    const names = [p.name, p.slug, p.previous_profile?.name].filter(Boolean);
-    return names.some((name) => text.includes(" " + normalize(name) + " "));
-  });
-  matches.sort((a, b) => b.name.length - a.name.length);
-  return matches[0] || profiles.find((p) => p.slug === "rd-head");
+  const text = normalize(message);
+  const candidates = profiles.flatMap((profile) =>
+    [profile.name, profile.slug, profile.previous_profile?.name].filter(Boolean)
+      .map((name) => ({ profile, name: normalize(name) })).filter((item) => item.name)
+  ).sort((a, b) => b.name.length - a.name.length);
+  const addressed = candidates.find((item) => text === item.name || text.startsWith(item.name + " "));
+  const mentioned = candidates.find((item) => (" " + text + " ").includes(" " + item.name + " "));
+  return addressed?.profile || mentioned?.profile || profiles.find((p) => p.slug === "rd-head");
 }
 export function chooseDelegates(proposed, profiles, maximum = 4) {
   const allowed = new Map(profiles.filter((p) => p.slug !== "rd-head").map((p) => [p.slug, p]));
@@ -137,13 +138,24 @@ async function historyFor(db, conversationId, employee) {
     .order("created_at", { ascending: false }).limit(30)) || [];
   return rows.reverse().filter((row) => row.sender_employee_id === employee.id || row.receiver_employee_id === employee.id);
 }
+export function needsAssetService(slug, task) {
+  if (!["rd-creative", "rd-video-editor", "rd-ai-video-generation"].includes(slug)) return false;
+  const text = normalize(task);
+  const asset = /\b(video|footage|clip|image|png|artwork|render|export)\b/.test(text);
+  const action = /\b(generate|render|export|animate|edit|produce|create|make)\b/.test(text);
+  const draft = /\b(brief|script|storyboard|concept|prompt|plan|ideas|instructions)\b/.test(text);
+  return asset && action && !draft;
+}
 async function perform({ db, ai, model, employee, head, task, conversationId, period, history = [] }) {
   const work = await taskFor(db, employee, head, task, conversationId);
   try {
     const context = await contextFor(db, employee.slug, period);
     const answer = await ask(ai, model, instructionsFor(employee), JSON.stringify({ request: task, period, history, context: context.data, limitations: context.limitations }));
-    await finishTask(db, work.id, "completed", answer);
-    return { answer, refs: context.refs, taskId: work.id };
+    const awaitingAsset = needsAssetService(employee.slug, task);
+    const status = awaitingAsset ? "waiting_for_data" : "completed";
+    const description = awaitingAsset ? "Draft only. A generation or editing service and actual output file are still required.\n" + answer : answer;
+    await finishTask(db, work.id, status, description);
+    return { answer: description, refs: context.refs, taskId: work.id, status };
   } catch (error) {
     await finishTask(db, work.id, "failed", String(error.message || error).slice(0, 1000));
     throw error;
@@ -170,9 +182,13 @@ export async function runCompanyRequest({ db, ai, model, message, employeeSlug, 
     for (const item of delegates) {
       const specialist = profiles.find((p) => p.slug === item.employee_slug);
       await logMessage(db, { conversation_id: conversationId, sender_employee_id: head.id, receiver_employee_id: specialist.id, message: item.task, message_kind: "delegation" });
-      const finding = await perform({ db, ai, model, employee: specialist, head, task: item.task, conversationId });
-      await logMessage(db, { conversation_id: conversationId, sender_employee_id: specialist.id, receiver_employee_id: head.id, related_task_id: finding.taskId, message: finding.answer, source_refs: finding.refs, message_kind: "finding" });
-      findings.push({ employee: specialist.name, ...finding });
+      try {
+        const finding = await perform({ db, ai, model, employee: specialist, head, task: item.task, conversationId });
+        await logMessage(db, { conversation_id: conversationId, sender_employee_id: specialist.id, receiver_employee_id: head.id, related_task_id: finding.taskId, message: finding.answer, source_refs: finding.refs, message_kind: "finding" });
+        findings.push({ employee: specialist.name, ...finding });
+      } catch (error) {
+        findings.push({ employee: specialist.name, status: "failed", error: String(error.message || error).slice(0, 300) });
+      }
     }
     const answer = await ask(ai, model, instructionsFor(head) + " Synthesize the findings, resolve disagreements using evidence, and disclose gaps.",
       JSON.stringify({ request: message, history, context: context.data, limitations: context.limitations, findings }));
