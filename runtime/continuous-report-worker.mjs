@@ -17,7 +17,7 @@ export async function runReportWorker({
     try {
       const now = new Date();
       for (let day = catchUpDays; day >= 0 && !signal?.aborted; day--) {
-        const settings = { ...clients.reportSettings, now: new Date(now.getTime() - day * 86400000) };
+        const settings = { ...clients.reportSettings, now: new Date(now.getTime() - day * 86400000), ignoreTime: day > 0 };
         await schedule({ db: clients.db, settings });
       }
       for (let count = 0; count < maxJobsPerCycle && !signal?.aborted; count++) {
