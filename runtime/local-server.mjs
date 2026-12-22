@@ -10,7 +10,7 @@ const files = new Map([
   ["/", ["index.html", "text/html"]],
   ["/index.html", ["index.html", "text/html"]],
   ["/dashboard.html", ["dashboard.html", "text/html"]],
-  ...["styles.css", "dashboard.js", "business-views.js", "business-chat.js", "auth.js", "login.js", "supabase-config.js"].map(name =>
+  ...["styles.css", "dashboard.js", "business-views.js", "business-chat.js", "employee-activity.js", "auth.js", "login.js", "supabase-config.js"].map(name =>
     ["/assets/" + name, ["assets/" + name, name.endsWith(".css") ? "text/css" : "text/javascript"]])
 ]);
 
