@@ -28,3 +28,9 @@ node runtime/local-server.mjs --clients <client-module>
 The client module must export an initialized `db`. AI operations additionally need `ai` and `model`. The HTTP routes currently expose read operations for employees, tasks, reports and approvals. AI execution remains available through the business facade and CLI.
 
 The local HTTP integration test uses fixture data. In the current development environment its network request was blocked by the environment with EACCES. The route and HTTP adapter unit tests passed. Public hosting, dashboard end-to-end validation, provider calls and continuous scheduling remain outstanding.
+
+## Conversation workspace
+
+The dashboard includes an employee selector and conversation form. The local HTTP host accepts business conversation requests only when its supplied client module enables model usage. The default is disabled. The runtime composition helper is `runtime/runtime-clients.mjs`, which accepts initialized service clients.
+
+Seventeen local unit tests passed using fixture clients. The separate local HTTP integration test previously encountered EACCES in the development environment. A live model response, public hosting and continuous worker operation remain unverified.
