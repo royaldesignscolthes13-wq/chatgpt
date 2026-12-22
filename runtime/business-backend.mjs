@@ -1,0 +1,43 @@
+import { runCompanyRequest } from "./company-workforce.mjs";
+import { runDepartmentBatch, listDepartmentWork } from "./department-work.mjs";
+import { scheduleReports, processReportJob } from "./report-worker.mjs";
+
+// Business operations facade for a future application host. Supply initialized clients.
+export function createBusinessBackend({ db, ai, model }) {
+  if (!db) throw new Error("Database client required");
+  function checked(result) {
+    if (result.error) throw new Error(result.error.message || "Business data request failed");
+    return result.data;
+  }
+  return {
+    async employees() {
+      return checked(await db.from("employee_profiles")
+        .select("id,employee_code,slug,name,title,department,mission,reports_to").order("employee_code"));
+    },
+    async tasks(limit = 50) {
+      if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Limit must be 1 to 100");
+      return checked(await db.from("employee_tasks").select("id,employee_id,title,status,priority,created_at,updated_at")
+        .order("created_at", { ascending: false }).limit(limit));
+    },
+    async reports(kind = "daily", limit = 30) {
+      const table = { daily: "daily_reports", weekly: "weekly_reports", monthly: "monthly_reports" }[kind];
+      const date = { daily: "report_date", weekly: "week_start", monthly: "report_month" }[kind];
+      if (!table || !Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Invalid report selection");
+      return checked(await db.from(table).select("*").order(date, { ascending: false }).limit(limit));
+    },
+    departmentTemplates: listDepartmentWork,
+    async request({ message, employeeSlug, conversationId, allowModelUsage = false }) {
+      if (!allowModelUsage || !ai) throw new Error("Model usage must be explicitly enabled");
+      return runCompanyRequest({ db, ai, model, message, employeeSlug, conversationId });
+    },
+    async departmentBatch({ slugs, allowModelUsage = false }) {
+      if (!ai) throw new Error("AI client required");
+      return runDepartmentBatch({ db, ai, model, slugs, allowModelUsage });
+    },
+    async schedule(settings) { return scheduleReports({ db, settings }); },
+    async workOnce(allowModelUsage = false) {
+      if (!ai) throw new Error("AI client required");
+      return processReportJob({ db, ai, model, allowModelUsage });
+    }
+  };
+}
