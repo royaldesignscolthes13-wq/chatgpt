@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { saveProductTruthDraft, createVideoProjectFromScript, produceVideo, videoDeliveryPackage, localAssetStore } from "./studio-workflow.mjs";
 import { prepareVideoScript } from "./video-script.mjs";
-import { requestStudioReview, recordStudioDecision, applyStudioReview, reviseStudioProject } from "./studio-review.mjs";
+import { requestStudioReview, recordStudioDecision, applyStudioReview, reviseStudioProject, exportStudioReview } from "./studio-review.mjs";
 
 // In-memory business records and fixture bytes. No provider or real video rendering is used.
 function fixture() {
@@ -50,6 +50,9 @@ test("product, script, clip and final review move a video through the recorded w
     const image = await store.put(Buffer.from("fixture image"), "image/png");
     const draft = await saveProductTruthDraft({ db, productId: "product", facts: { colour: "black" }, sourceRefs: [{ source: "fixture" }] });
     const productRequest = await requestStudioReview({ db, store, kind: "product", recordId: draft.id, assets: [image] });
+    const reviewExport = await exportStudioReview({ db, store, requestId: productRequest.id, directory: dir });
+    assert.equal(reviewExport.files.length, 1);
+    assert.equal((await readFile(join(reviewExport.directory, reviewExport.files[0]))).toString(), "fixture image");
     const truth = await decide(db, store, productRequest);
     assert.equal(truth.category, "approved_product");
     assert.equal((await applyStudioReview({ db, store, requestId: productRequest.id })).id, truth.id);
