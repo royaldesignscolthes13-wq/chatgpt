@@ -33,8 +33,9 @@ export function createBusinessBackend({ db, ai, model }) {
     },
     async approvals(limit = 30) {
       if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new Error("Limit must be 1 to 100");
-      return checked(await db.from("approval_requests").select("id,action_type,summary,status,created_at")
+      const rows = checked(await db.from("approval_requests").select("id,action_type,summary,status,created_at,details,reviewed_at")
         .order("created_at", { ascending: false }).limit(limit));
+      return rows.map(({ details, ...row }) => details?.kind === "studio_review" ? { ...row, studio_review: details } : row);
     },
     departmentTemplates: listDepartmentWork,
     async request({ message, employeeSlug, conversationId, allowModelUsage = false }) {
